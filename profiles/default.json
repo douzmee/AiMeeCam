@@ -1,0 +1,264 @@
+{
+  "name": "default",
+  "description": "Saved from OmniCam Dashboard",
+  "schema_version": "1.0",
+  "updated_at_ms": 1797943149959,
+  "switcher": {
+    "program_slot": 1,
+    "preview_slot": 2,
+    "audio_follows_video": true,
+    "notebook_saver_mode": false,
+    "notebook_inactive_fps": 60,
+    "transition_count": 0
+  },
+  "slots": {
+    "1": {
+      "label": "CAM 1 (Main Wide)",
+      "transport_preference": "usb",
+      "stream": {
+        "resolution": "3840x2160",
+        "fps": 60,
+        "codec": "h264",
+        "bitrate_mbps": 18.0,
+        "transport": "srt",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "1x",
+        "facing": "back",
+        "zoom_ratio": 1.0,
+        "exposure": {
+          "mode": "auto",
+          "iso": 400,
+          "shutter_us": 8333,
+          "ev": 0.0
+        },
+        "focus": {
+          "mode": "auto",
+          "distance": 0.5
+        },
+        "white_balance": {
+          "mode": "auto",
+          "kelvin": 5600,
+          "tint": 0
+        },
+        "locks": {
+          "ae_lock": false,
+          "awb_lock": false,
+          "af_lock": true
+        },
+        "eis": "off",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": {
+        "brightness": 1.28,
+        "contrast": 1.0,
+        "saturation": 1.34,
+        "gamma": 0.64
+      },
+      "audio": {
+        "input": "disabled",
+        "muted": true,
+        "gain_db": 0.0,
+        "sync_offset_ms": 0,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "disabled"
+      },
+      "power": {
+        "stealth_black_screen": false,
+        "standby_sleep": false
+      }
+    },
+    "2": {
+      "label": "CAM 2 (Close-Up 2x)",
+      "transport_preference": "auto",
+      "stream": {
+        "resolution": "1280x720",
+        "fps": 30,
+        "codec": "h264",
+        "bitrate_mbps": 20.0,
+        "transport": "srt",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "0.5x",
+        "facing": "back",
+        "zoom_ratio": 1.0,
+        "exposure": {
+          "mode": "auto",
+          "iso": 400,
+          "shutter_us": 8333,
+          "ev": 0.0
+        },
+        "focus": {
+          "mode": "auto",
+          "distance": 0.4
+        },
+        "white_balance": {
+          "mode": "auto",
+          "kelvin": 5600,
+          "tint": 0
+        },
+        "locks": {
+          "ae_lock": false,
+          "awb_lock": false,
+          "af_lock": false
+        },
+        "eis": "off",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": {
+        "brightness": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0,
+        "gamma": 1.0
+      },
+      "audio": {
+        "input": "disabled",
+        "muted": true,
+        "gain_db": 0.0,
+        "sync_offset_ms": 20,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "disabled"
+      },
+      "power": {
+        "stealth_black_screen": false,
+        "standby_sleep": false
+      }
+    },
+    "3": {
+      "label": "CAM 3 (Overhead 0.5x)",
+      "transport_preference": "auto",
+      "stream": {
+        "resolution": "1920x1080",
+        "fps": 120,
+        "codec": "h264",
+        "bitrate_mbps": 18.0,
+        "transport": "srt",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "0.5x",
+        "facing": "back",
+        "zoom_ratio": 1.0,
+        "exposure": {
+          "mode": "auto",
+          "iso": 400,
+          "shutter_us": 8333,
+          "ev": 0.0
+        },
+        "focus": {
+          "mode": "manual",
+          "distance": 0.35
+        },
+        "white_balance": {
+          "mode": "manual",
+          "kelvin": 5600,
+          "tint": 0
+        },
+        "locks": {
+          "ae_lock": false,
+          "awb_lock": false,
+          "af_lock": true
+        },
+        "eis": "off",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": {
+        "brightness": 1.0,
+        "contrast": 1.02,
+        "saturation": 1.0,
+        "gamma": 1.0
+      },
+      "audio": {
+        "input": "disabled",
+        "muted": true,
+        "gain_db": 0.0,
+        "sync_offset_ms": 0,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "disabled"
+      },
+      "power": {
+        "stealth_black_screen": false,
+        "standby_sleep": false
+      }
+    },
+    "4": {
+      "label": "CAM 4 (Side Angle 3x)",
+      "transport_preference": "auto",
+      "stream": {
+        "resolution": "1920x1080",
+        "fps": 120,
+        "codec": "h264",
+        "bitrate_mbps": 18.0,
+        "transport": "srt",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "3x",
+        "facing": "back",
+        "zoom_ratio": 1.0,
+        "exposure": {
+          "mode": "auto",
+          "iso": 600,
+          "shutter_us": 8333,
+          "ev": 0.0
+        },
+        "focus": {
+          "mode": "auto",
+          "distance": 0.6
+        },
+        "white_balance": {
+          "mode": "manual",
+          "kelvin": 5600,
+          "tint": 0
+        },
+        "locks": {
+          "ae_lock": false,
+          "awb_lock": false,
+          "af_lock": false
+        },
+        "eis": "cinematic",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": {
+        "brightness": 1.0,
+        "contrast": 1.0,
+        "saturation": 1.0,
+        "gamma": 1.0
+      },
+      "audio": {
+        "input": "disabled",
+        "muted": true,
+        "gain_db": 0.0,
+        "sync_offset_ms": -15,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "disabled"
+      },
+      "power": {
+        "stealth_black_screen": false,
+        "standby_sleep": false
+      }
+    }
+  }
+}

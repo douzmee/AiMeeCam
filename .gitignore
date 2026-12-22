@@ -1,0 +1,33 @@
+# Python / Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Android / Gradle build outputs & local IDE state
+mobile_android/.gradle/
+mobile_android/.idea/
+mobile_android/.kotlin/
+mobile_android/local.properties
+mobile_android/app/build/
+mobile_android/build/
+pc_hub/updates/*.apk
+*.apk
+*.aab
+
+# iOS / Xcode build artifacts & user state
+mobile_ios/build/
+mobile_ios/dist/
+mobile_ios/**/xcuserdata/
+*.ipa
+*.xcarchive
+*.dSYM
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.log

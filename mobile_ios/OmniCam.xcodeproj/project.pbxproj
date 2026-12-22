@@ -1,0 +1,333 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AA0000200000000000000001 /* OmniCamApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000001 /* OmniCamApp.swift */; };
+		AA0000200000000000000002 /* OmniCamViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000002 /* OmniCamViewModel.swift */; };
+		AA0000200000000000000003 /* CameraCaptureManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000003 /* CameraCaptureManager.swift */; };
+		AA0000200000000000000004 /* H264HardwareEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000004 /* H264HardwareEncoder.swift */; };
+		AA0000200000000000000005 /* OmniStreamTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000005 /* OmniStreamTransport.swift */; };
+		AA0000200000000000000006 /* HubControlClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000006 /* HubControlClient.swift */; };
+		AA0000200000000000000007 /* HubDiscoveryBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000007 /* HubDiscoveryBrowser.swift */; };
+		AA0000200000000000000008 /* OmniCamProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000008 /* OmniCamProtocol.swift */; };
+		AA0000200000000000000009 /* CameraPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000100000000000000009 /* CameraPreviewView.swift */; };
+		AA000020000000000000000A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA000010000000000000000A /* ContentView.swift */; };
+		AA000020000000000000000C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA000010000000000000000C /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		AA0000040000000000000001 /* OmniCam.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OmniCam.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000100000000000000001 /* OmniCamApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniCamApp.swift; sourceTree = "<group>"; };
+		AA0000100000000000000002 /* OmniCamViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniCamViewModel.swift; sourceTree = "<group>"; };
+		AA0000100000000000000003 /* CameraCaptureManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraCaptureManager.swift; sourceTree = "<group>"; };
+		AA0000100000000000000004 /* H264HardwareEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = H264HardwareEncoder.swift; sourceTree = "<group>"; };
+		AA0000100000000000000005 /* OmniStreamTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniStreamTransport.swift; sourceTree = "<group>"; };
+		AA0000100000000000000006 /* HubControlClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubControlClient.swift; sourceTree = "<group>"; };
+		AA0000100000000000000007 /* HubDiscoveryBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HubDiscoveryBrowser.swift; sourceTree = "<group>"; };
+		AA0000100000000000000008 /* OmniCamProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OmniCamProtocol.swift; sourceTree = "<group>"; };
+		AA0000100000000000000009 /* CameraPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreviewView.swift; sourceTree = "<group>"; };
+		AA000010000000000000000A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		AA000010000000000000000B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA000010000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		AA0000050000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AA0000020000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				AA0000020000000000000003 /* OmniCam */,
+				AA0000020000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000040000000000000001 /* OmniCam.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000003 /* OmniCam */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000020000000000000010 /* App */,
+				AA0000020000000000000011 /* Camera */,
+				AA0000020000000000000012 /* Encoder */,
+				AA0000020000000000000013 /* Network */,
+				AA0000020000000000000014 /* Protocol */,
+				AA0000020000000000000015 /* UI */,
+				AA000010000000000000000C /* Assets.xcassets */,
+				AA000010000000000000000B /* Info.plist */,
+			);
+			path = OmniCam;
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000010 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000100000000000000001 /* OmniCamApp.swift */,
+				AA0000100000000000000002 /* OmniCamViewModel.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000011 /* Camera */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000100000000000000003 /* CameraCaptureManager.swift */,
+			);
+			path = Camera;
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000012 /* Encoder */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000100000000000000004 /* H264HardwareEncoder.swift */,
+			);
+			path = Encoder;
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000013 /* Network */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000100000000000000005 /* OmniStreamTransport.swift */,
+				AA0000100000000000000006 /* HubControlClient.swift */,
+				AA0000100000000000000007 /* HubDiscoveryBrowser.swift */,
+			);
+			path = Network;
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000014 /* Protocol */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000100000000000000008 /* OmniCamProtocol.swift */,
+			);
+			path = Protocol;
+			sourceTree = "<group>";
+		};
+		AA0000020000000000000015 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				AA0000100000000000000009 /* CameraPreviewView.swift */,
+				AA000010000000000000000A /* ContentView.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		AA0000030000000000000001 /* OmniCam */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000060000000000000002 /* Build configuration list for PBXNativeTarget "OmniCam" */;
+			buildPhases = (
+				AA0000050000000000000001 /* Sources */,
+				AA0000050000000000000002 /* Frameworks */,
+				AA0000050000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = OmniCam;
+			productName = OmniCam;
+			productReference = AA0000040000000000000001 /* OmniCam.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AA0000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1540;
+				LastUpgradeCheck = 1540;
+				TargetAttributes = {
+					AA0000030000000000000001 = {
+						CreatedOnToolsVersion = 15.4;
+					};
+				};
+			};
+			buildConfigurationList = AA0000060000000000000001 /* Build configuration list for PBXProject "OmniCam" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AA0000020000000000000001;
+			productRefGroup = AA0000020000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA0000030000000000000001 /* OmniCam */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AA0000050000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA000020000000000000000C /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		AA0000050000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA0000200000000000000001 /* OmniCamApp.swift in Sources */,
+				AA0000200000000000000002 /* OmniCamViewModel.swift in Sources */,
+				AA0000200000000000000003 /* CameraCaptureManager.swift in Sources */,
+				AA0000200000000000000004 /* H264HardwareEncoder.swift in Sources */,
+				AA0000200000000000000005 /* OmniStreamTransport.swift in Sources */,
+				AA0000200000000000000006 /* HubControlClient.swift in Sources */,
+				AA0000200000000000000007 /* HubDiscoveryBrowser.swift in Sources */,
+				AA0000200000000000000008 /* OmniCamProtocol.swift in Sources */,
+				AA0000200000000000000009 /* CameraPreviewView.swift in Sources */,
+				AA000020000000000000000A /* ContentView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		AA0000070000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Debug;
+		};
+		AA0000070000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		AA0000070000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OmniCam/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.2.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.omnicam.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA0000070000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = OmniCam/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.2.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.omnicam.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		AA0000060000000000000001 /* Build configuration list for PBXProject "OmniCam" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000070000000000000001 /* Debug */,
+				AA0000070000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000060000000000000002 /* Build configuration list for PBXNativeTarget "OmniCam" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000070000000000000003 /* Debug */,
+				AA0000070000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = AA0000010000000000000001 /* Project object */;
+}

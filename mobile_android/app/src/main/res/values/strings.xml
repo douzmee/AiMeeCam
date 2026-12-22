@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OmniCam</string>
+    <string name="stealth_hint">STEALTH MODE ACTIVE • DOUBLE-TAP OR SWIPE UP TO WAKE</string>
+    <string name="standby_title">REMOTE STANDBY / SLEEP</string>
+    <string name="standby_subtitle">Camera &amp; encoder paused • Waiting for PC Hub wake command</string>
+    <string name="hub_settings_title">PC Hub Connection</string>
+    <string name="hub_ip_hint">PC Hub LAN IP (e.g. 192.168.1.10)</string>
+    <string name="notification_channel_name">OmniCam Live Streaming</string>
+    <string name="notification_title">OmniCam Streaming Active</string>
+    <string name="notification_text">Streaming camera feed to OmniCam PC Hub</string>
+</resources>

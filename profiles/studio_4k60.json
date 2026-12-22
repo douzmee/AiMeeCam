@@ -1,0 +1,162 @@
+{
+  "name": "studio_4k60",
+  "description": "High-bitrate 4K60 HEVC RTX 4060 NVDEC Studio Profile with locked 5200K WB & Stealth OLED Mode",
+  "schema_version": "1.0",
+  "updated_at_ms": 1734712443000,
+  "switcher": {
+    "program_slot": 1,
+    "preview_slot": 2,
+    "audio_follows_video": true,
+    "transition_count": 0
+  },
+  "slots": {
+    "1": {
+      "label": "CAM 1 (4K60 A-Cam)",
+      "transport_preference": "usb",
+      "stream": {
+        "resolution": "3840x2160",
+        "fps": 60,
+        "codec": "hevc",
+        "bitrate_mbps": 35.0,
+        "transport": "tcp",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "1x",
+        "facing": "back",
+        "exposure": { "mode": "manual", "iso": 200, "shutter_us": 8333, "ev": 0.0 },
+        "focus": { "mode": "manual", "distance": 0.42 },
+        "white_balance": { "mode": "manual", "kelvin": 5200, "tint": 0 },
+        "locks": { "ae_lock": true, "awb_lock": true, "af_lock": true },
+        "eis": "off",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": { "brightness": 1.02, "contrast": 1.06, "saturation": 1.08, "gamma": 1.0 },
+      "audio": {
+        "input": "bluetooth_mic",
+        "muted": false,
+        "gain_db": 2.0,
+        "sync_offset_ms": 45,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "builtin_mic"
+      },
+      "power": { "stealth_black_screen": true, "standby_sleep": false }
+    },
+    "2": {
+      "label": "CAM 2 (4K60 B-Cam)",
+      "transport_preference": "usb",
+      "stream": {
+        "resolution": "3840x2160",
+        "fps": 60,
+        "codec": "hevc",
+        "bitrate_mbps": 35.0,
+        "transport": "tcp",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "2x",
+        "facing": "back",
+        "exposure": { "mode": "manual", "iso": 250, "shutter_us": 8333, "ev": 0.0 },
+        "focus": { "mode": "manual", "distance": 0.48 },
+        "white_balance": { "mode": "manual", "kelvin": 5200, "tint": 0 },
+        "locks": { "ae_lock": true, "awb_lock": true, "af_lock": true },
+        "eis": "off",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": { "brightness": 1.0, "contrast": 1.05, "saturation": 1.06, "gamma": 1.0 },
+      "audio": {
+        "input": "builtin_mic",
+        "muted": false,
+        "gain_db": 0.0,
+        "sync_offset_ms": 15,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "builtin_mic"
+      },
+      "power": { "stealth_black_screen": true, "standby_sleep": false }
+    },
+    "3": {
+      "label": "CAM 3 (4K30 Desk)",
+      "transport_preference": "auto",
+      "stream": {
+        "resolution": "3840x2160",
+        "fps": 30,
+        "codec": "hevc",
+        "bitrate_mbps": 25.0,
+        "transport": "srt",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "0.5x",
+        "facing": "back",
+        "exposure": { "mode": "manual", "iso": 300, "shutter_us": 16666, "ev": 0.0 },
+        "focus": { "mode": "manual", "distance": 0.3 },
+        "white_balance": { "mode": "manual", "kelvin": 5200, "tint": 0 },
+        "locks": { "ae_lock": true, "awb_lock": true, "af_lock": true },
+        "eis": "off",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": { "brightness": 1.0, "contrast": 1.04, "saturation": 1.02, "gamma": 1.0 },
+      "audio": {
+        "input": "disabled",
+        "muted": true,
+        "gain_db": 0.0,
+        "sync_offset_ms": 0,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "disabled"
+      },
+      "power": { "stealth_black_screen": true, "standby_sleep": false }
+    },
+    "4": {
+      "label": "CAM 4 (4K60 Tight)",
+      "transport_preference": "auto",
+      "stream": {
+        "resolution": "3840x2160",
+        "fps": 60,
+        "codec": "hevc",
+        "bitrate_mbps": 30.0,
+        "transport": "srt",
+        "keyframe_interval_sec": 1
+      },
+      "camera": {
+        "lens": "3x",
+        "facing": "back",
+        "exposure": { "mode": "manual", "iso": 400, "shutter_us": 8333, "ev": 0.0 },
+        "focus": { "mode": "auto", "distance": 0.55 },
+        "white_balance": { "mode": "manual", "kelvin": 5200, "tint": 0 },
+        "locks": { "ae_lock": false, "awb_lock": true, "af_lock": false },
+        "eis": "standard",
+        "orientation": "landscape_16_9",
+        "rotate": 0,
+        "flip_h": false,
+        "flip_v": false
+      },
+      "color": { "brightness": 1.0, "contrast": 1.04, "saturation": 1.05, "gamma": 1.0 },
+      "audio": {
+        "input": "disabled",
+        "muted": true,
+        "gain_db": 0.0,
+        "sync_offset_ms": 0,
+        "sample_rate": 48000,
+        "channels": 1,
+        "bitrate_kbps": 128,
+        "fallback_policy": "disabled"
+      },
+      "power": { "stealth_black_screen": true, "standby_sleep": false }
+    }
+  }
+}

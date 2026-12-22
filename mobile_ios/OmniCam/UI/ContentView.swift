@@ -1,0 +1,588 @@
+import SwiftUI
+
+public struct ContentView: View {
+    @ObservedObject var viewModel: OmniCamViewModel
+    @State private var showSettingsSheet: Bool = false
+    @State private var showExposurePanel: Bool = true
+
+    public init(viewModel: OmniCamViewModel) {
+        self.viewModel = viewModel
+    }
+
+    public var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            if viewModel.cameraPermissionGranted {
+                // Fullscreen Landscape Camera Preview
+                CameraPreviewView(
+                    session: viewModel.cameraManager.session,
+                    videoOrientation: viewModel.lockedVideoOrientation,
+                    stealthActive: viewModel.stealthActive,
+                    onTapToFocus: { pt in
+                        viewModel.handleTapToFocus(normalizedPoint: pt)
+                    }
+                )
+                .ignoresSafeArea()
+
+                // Tap-to-Focus Reticle Overlay
+                if let pt = viewModel.focusReticlePoint, !viewModel.stealthActive {
+                    GeometryReader { geo in
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(Color.yellow, lineWidth: 2)
+                            .frame(width: 64, height: 64)
+                            .position(x: pt.x * geo.size.width, y: pt.y * geo.size.height)
+                    }
+                    .allowsHitTesting(false)
+                }
+
+                // Tally Light Fullscreen Border (Program = Red #EF4444, Preview = Green #22C55E)
+                if !viewModel.stealthActive, let tallyColor = tallyBorderColor {
+                    Rectangle()
+                        .stroke(tallyColor, lineWidth: 6)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
+
+                // Pro Broadcast Dark HUD
+                if !viewModel.stealthActive {
+                    broadcastHUD
+                }
+
+                // Remote Standby Overlay
+                if viewModel.standbyActive && !viewModel.stealthActive {
+                    standbyOverlay
+                }
+
+                // Stealth Black Screen Overlay (OLED-Off, Double-Tap to Wake)
+                if viewModel.stealthActive {
+                    stealthOverlay
+                }
+            } else {
+                cameraPermissionView
+            }
+        }
+        .sheet(isPresented: $showSettingsSheet) {
+            ServerSettingsSheet(viewModel: viewModel)
+                .preferredColorScheme(.dark)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            viewModel.syncInterfaceOrientation()
+        }
+    }
+
+    // MARK: - Broadcast HUD (Landscape Layout)
+
+    private var broadcastHUD: some View {
+        VStack(spacing: 0) {
+            topStatusBar
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+
+            if !viewModel.bannerMessage.isEmpty {
+                Text(viewModel.bannerMessage)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.yellow)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .background(Color.black.opacity(0.72), in: Capsule())
+                    .padding(.top, 6)
+            }
+
+            Spacer()
+
+            bottomControlDock
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+        }
+    }
+
+    private var topStatusBar: some View {
+        HStack(spacing: 10) {
+            // Tally + Connection Status Pill
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 9, height: 9)
+                Text(tallyBadgeText)
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(tallyBadgeBackground, in: Capsule())
+
+            // Slot & Server IP Indicator
+            Button {
+                showSettingsSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "network")
+                        .font(.caption.weight(.semibold))
+                    Text(serverSummaryText)
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                }
+                .foregroundColor(.white.opacity(0.92))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color(red: 0.08, green: 0.11, blue: 0.17).opacity(0.85), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            }
+
+            Spacer()
+
+            // Live FPS / Bitrate / Latency Telemetry Pill
+            HStack(spacing: 10) {
+                Text("1080p60")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.cyan)
+
+                Text(String(format: "%.1f fps", viewModel.actualFps))
+                    .font(.caption.monospacedDigit().weight(.bold))
+                    .foregroundColor(viewModel.actualFps >= 55 ? .green : .white)
+
+                Text(String(format: "%.1f Mbps", viewModel.actualBitrateMbps))
+                    .font(.caption.monospacedDigit().weight(.bold))
+                    .foregroundColor(.blue.opacity(0.95))
+
+                if viewModel.isHubConnected {
+                    Text("\(viewModel.latencyMs)ms")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundColor(.gray)
+                }
+
+                Divider()
+                    .frame(height: 12)
+                    .background(Color.white.opacity(0.25))
+
+                Text("BAT \(viewModel.batteryPct)%\(viewModel.isCharging ? "+" : "")")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundColor(viewModel.batteryPct <= 20 ? .red : .white.opacity(0.8))
+
+                Text(String(format: "%.0f°C", viewModel.thermalC))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundColor(viewModel.thermalC >= 42.0 ? .red : .white.opacity(0.75))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color(red: 0.07, green: 0.09, blue: 0.14).opacity(0.86), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+            // Stealth Mode Button
+            Button {
+                viewModel.setStealthMode(true)
+            } label: {
+                Image(systemName: "moon.fill")
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(width: 34, height: 34)
+                    .background(Color(red: 0.08, green: 0.11, blue: 0.17).opacity(0.85), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            }
+
+            // Settings Button
+            Button {
+                showSettingsSheet = true
+            } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(width: 34, height: 34)
+                    .background(Color(red: 0.08, green: 0.11, blue: 0.17).opacity(0.85), in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            }
+        }
+    }
+
+    private var bottomControlDock: some View {
+        VStack(spacing: 8) {
+            // Exposure Compensation (EV Slider + -/+ + AE Lock)
+            if showExposurePanel {
+                HStack(spacing: 10) {
+                    Text("EV")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(.white.opacity(0.7))
+
+                    Button {
+                        viewModel.stepExposureEV(delta: -0.3)
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.white.opacity(0.14), in: Circle())
+                    }
+
+                    Slider(
+                        value: Binding(
+                            get: { viewModel.currentEV },
+                            set: { viewModel.updateExposureEV($0) }
+                        ),
+                        in: viewModel.minEV...viewModel.maxEV
+                    )
+                    .tint(.yellow)
+                    .frame(maxWidth: 240)
+
+                    Button {
+                        viewModel.stepExposureEV(delta: 0.3)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.white.opacity(0.14), in: Circle())
+                    }
+
+                    // Tap EV value to reset to 0.0 EV
+                    Button {
+                        viewModel.resetExposureEV()
+                    } label: {
+                        Text(String(format: "%+.1f EV", viewModel.currentEV))
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .foregroundColor(abs(viewModel.currentEV) < 0.05 ? .white.opacity(0.85) : .yellow)
+                            .frame(width: 62)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+                    }
+
+                    Divider()
+                        .frame(height: 18)
+                        .background(Color.white.opacity(0.22))
+
+                    // Hardware AE Lock Toggle
+                    Button {
+                        viewModel.toggleAELock()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: viewModel.aeLocked ? "lock.fill" : "lock.open.fill")
+                                .font(.caption2.weight(.bold))
+                            Text(viewModel.aeLocked ? "AE LOCKED" : "AE AUTO")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundColor(viewModel.aeLocked ? .black : .white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            viewModel.aeLocked ? Color.yellow : Color.white.opacity(0.14),
+                            in: Capsule()
+                        )
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            }
+
+            // Main Action Row: Seamless Lens Switcher + Exposure Toggle + Start/Stop Stream
+            HStack(spacing: 10) {
+                // Seamless Lens Switcher (0.5x / 1x / Tele / Front)
+                HStack(spacing: 6) {
+                    ForEach(viewModel.availableLenses) { lens in
+                        let selected = (viewModel.activeLens?.id == lens.id)
+                        Button {
+                            viewModel.selectLens(lens)
+                        } label: {
+                            Text(lens.label)
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(selected ? .black : .white.opacity(0.9))
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(
+                                    selected ? Color.white : Color.white.opacity(0.14),
+                                    in: Capsule()
+                                )
+                        }
+                    }
+
+                    Button {
+                        viewModel.flipFrontBack()
+                    } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.16), in: Capsule())
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+                // Exposure Bar Show/Hide Toggle
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        showExposurePanel.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sun.max.fill")
+                            .font(.caption)
+                        Text(String(format: "EV %+.1f", viewModel.currentEV))
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                    }
+                    .foregroundColor(showExposurePanel ? .yellow : .white.opacity(0.9))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+                }
+
+                Spacer()
+
+                // Quick CAM Slot Picker (CAM 1..4)
+                HStack(spacing: 4) {
+                    ForEach(1...4, id: \.self) { slot in
+                        let active = (viewModel.assignedSlotId ?? viewModel.preferredSlot) == slot
+                        Button {
+                            viewModel.preferredSlot = slot
+                            if viewModel.isStreaming {
+                                viewModel.stopStreaming()
+                                viewModel.startStreaming()
+                            }
+                        } label: {
+                            Text("C\(slot)")
+                                .font(.caption2.weight(.bold))
+                                .foregroundColor(active ? .white : .white.opacity(0.6))
+                                .frame(width: 28, height: 28)
+                                .background(active ? Color.blue : Color.white.opacity(0.10), in: Circle())
+                        }
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+
+                // Primary Start / Stop Broadcast Stream Button
+                Button {
+                    if viewModel.serverIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !viewModel.isStreaming {
+                        showSettingsSheet = true
+                    } else {
+                        viewModel.toggleStreaming()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: viewModel.isStreaming ? "stop.fill" : "dot.radiowaves.left.and.right")
+                            .font(.subheadline.weight(.bold))
+                        Text(viewModel.isStreaming ? "STOP" : "START")
+                            .font(.subheadline.weight(.heavy))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(
+                        viewModel.isStreaming ? Color(red: 0.86, green: 0.15, blue: 0.15) : Color(red: 0.09, green: 0.64, blue: 0.29),
+                        in: Capsule()
+                    )
+                    .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
+                }
+            }
+        }
+    }
+
+    // MARK: - Stealth & Standby & Permission Overlays
+
+    private var stealthOverlay: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            VStack {
+                HStack {
+                    if viewModel.tallyState.state == "program" {
+                        Circle()
+                            .fill(Color.red.opacity(0.65))
+                            .frame(width: 8, height: 8)
+                            .padding(14)
+                    }
+                    Spacer()
+                }
+                Spacer()
+                Text("STEALTH MODE • DOUBLE-TAP TO WAKE")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.18))
+                    .padding(.bottom, 16)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) {
+            viewModel.setStealthMode(false)
+        }
+    }
+
+    private var standbyOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.88).ignoresSafeArea()
+            VStack(spacing: 8) {
+                Image(systemName: "zzz")
+                    .font(.largeTitle)
+                    .foregroundColor(.yellow)
+                Text("REMOTE STANDBY")
+                    .font(.headline.weight(.bold))
+                    .foregroundColor(.white)
+                Text("Camera paused by PC Hub (WebSocket connected)")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+            }
+        }
+    }
+
+    private var cameraPermissionView: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "video.slash.fill")
+                .font(.system(size: 44))
+                .foregroundColor(.red)
+            Text("OmniCam ต้องการสิทธิ์ใช้งานกล้อง")
+                .font(.headline)
+                .foregroundColor(.white)
+            Text("กรุณาอนุญาตสิทธิ์กล้องใน Settings > OmniCam เพื่อเริ่มสตรีม 1080p@60fps")
+                .font(.subheadline)
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+            if viewModel.cameraPermissionDenied {
+                Button("Open iOS Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    // MARK: - Styling Helpers
+
+    private var tallyBorderColor: Color? {
+        switch viewModel.tallyState.state {
+        case "program": return Color(red: 0.94, green: 0.27, blue: 0.27) // #EF4444
+        case "preview": return Color(red: 0.13, green: 0.77, blue: 0.37) // #22C55E
+        default: return nil
+        }
+    }
+
+    private var tallyBadgeText: String {
+        if !viewModel.isStreaming { return "READY" }
+        switch viewModel.tallyState.state {
+        case "program": return "LIVE PGM"
+        case "preview": return "PREVIEW"
+        default: return viewModel.isMediaConnected ? "ONLINE" : "CONNECTING"
+        }
+    }
+
+    private var tallyBadgeBackground: Color {
+        if !viewModel.isStreaming { return Color(red: 0.15, green: 0.19, blue: 0.27).opacity(0.88) }
+        switch viewModel.tallyState.state {
+        case "program": return Color(red: 0.85, green: 0.15, blue: 0.15)
+        case "preview": return Color(red: 0.09, green: 0.50, blue: 0.24)
+        default: return viewModel.isMediaConnected ? Color.blue.opacity(0.85) : Color.orange.opacity(0.85)
+        }
+    }
+
+    private var statusDotColor: Color {
+        if !viewModel.isStreaming { return .gray }
+        if viewModel.isMediaConnected { return .white }
+        return .yellow
+    }
+
+    private var serverSummaryText: String {
+        let slot = viewModel.assignedSlotId ?? viewModel.preferredSlot
+        let ip = viewModel.serverIP.isEmpty ? "Set Server IP" : viewModel.serverIP
+        return "CAM \(slot) • \(ip):\(viewModel.serverPortText)"
+    }
+}
+
+// MARK: - Dark Mode Server Settings Sheet
+
+private struct ServerSettingsSheet: View {
+    @ObservedObject var viewModel: OmniCamViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Python Server (OmniCam PC Hub)") {
+                    HStack {
+                        Text("Server IP")
+                            .frame(width: 90, alignment: .leading)
+                        TextField("192.168.1.10", text: $viewModel.serverIP)
+                            .keyboardType(.decimalPad)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                    }
+                    HStack {
+                        Text("Control Port")
+                            .frame(width: 90, alignment: .leading)
+                        TextField("8765", text: $viewModel.serverPortText)
+                            .keyboardType(.numberPad)
+                    }
+                    Picker("Camera Slot", selection: $viewModel.preferredSlot) {
+                        ForEach(1...4, id: \.self) { slot in
+                            Text("CAM \(slot) (Media TCP :\(OmniCamProtocolConstants.tcpIngestBasePort + slot))")
+                                .tag(slot)
+                        }
+                    }
+                }
+
+                Section("Auto-Discovered PC Hubs (mDNS)") {
+                    if viewModel.discoveredHubs.isEmpty {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Searching _omnicam._tcp.local. ...")
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                        }
+                    } else {
+                        ForEach(viewModel.discoveredHubs) { hub in
+                            Button {
+                                viewModel.selectDiscoveredHub(hub)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(hub.name)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundColor(.white)
+                                        Text("\(hub.host):\(hub.port)")
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    if viewModel.serverIP == hub.host {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundColor(.green)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Section("Locked Broadcast Video Spec") {
+                    LabeledContent("Resolution & FPS", value: "1920 × 1080 @ 60 fps")
+                    LabeledContent("Encoder & Bitrate", value: "H.264 HW CBR • 18 Mbps")
+                    LabeledContent("Low-Latency Mode", value: "RealTime • 0 B-Frames • 1s IDR")
+                    LabeledContent("Wire Protocol", value: "OMNI-RAW Annex-B (TCP_NODELAY)")
+                }
+            }
+            .navigationTitle("OmniCam Server Setup")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(viewModel.isStreaming ? "Reconnect" : "Start Stream") {
+                        if viewModel.isStreaming {
+                            viewModel.stopStreaming()
+                        }
+                        viewModel.startStreaming()
+                        dismiss()
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+        }
+    }
+}

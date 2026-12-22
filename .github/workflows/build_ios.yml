@@ -1,0 +1,49 @@
+name: Build OmniCam iOS (.ipa)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile_ios/**"
+      - ".github/workflows/build_ios.yml"
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-14
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          xcodebuild -version
+
+      - name: Build Unsigned Release App (arm64 iphoneos)
+        working-directory: mobile_ios
+        run: |
+          xcodebuild \
+            -project OmniCam.xcodeproj \
+            -scheme OmniCam \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package Unsigned IPA (Ready for Sideloadly / AltStore)
+        working-directory: mobile_ios
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/OmniCam.app dist/Payload/
+          cd dist
+          zip -r OmniCam-iOS-unsigned.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniCam-iOS-IPA
+          path: mobile_ios/dist/OmniCam-iOS-unsigned.ipa
+          retention-days: 30

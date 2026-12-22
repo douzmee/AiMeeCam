@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Allow cleartext ws:// and HTTP/TCP on local loopback (ADB USB) and LAN IPs -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

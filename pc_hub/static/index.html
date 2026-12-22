@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniCam Hub — 4K Multi-Camera Broadcast Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Broadcast Header -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo">
+          <span class="live-dot"></span>
+          <span class="brand-name">OmniCam <strong>Hub</strong></span>
+          <span class="badge badge-version" id="hubVersionBadge">v1.1.0</span>
+        </div>
+        <div class="hw-pills" id="hwPills">
+          <span class="hw-pill" id="pillGpu">GPU: Detecting...</span>
+          <span class="hw-pill" id="pillDecoder" title="Auto-detected hardware decoder">Decoder: Detecting...</span>
+          <span class="hw-pill" id="pillSpout">Spout2</span>
+          <span class="hw-pill" id="pillAppUpdate" style="cursor:pointer" title="Android OTA APK status (click to download)">APK: Checking...</span>
+          <span class="hw-pill" id="pillWs">WS: Connecting</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="profile-bar">
+          <label for="profileSelect" class="sr-only">Profile</label>
+          <select id="profileSelect" title="Select saved JSON profile"></select>
+          <button class="btn btn-sm" id="btnLoadProfile" title="Load selected profile">Load</button>
+          <button class="btn btn-sm btn-primary" id="btnSaveProfile" title="Save current settings to active profile">Save</button>
+          <button class="btn btn-sm" id="btnSaveAsProfile" title="Save as new named profile">Save As</button>
+        </div>
+        <button class="btn btn-sm btn-accent" id="btnObsModal">OBS Feeds</button>
+        <button class="btn btn-sm" id="btnToggleEvents">
+          Log <span class="badge-count" id="eventCount">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Studio Layout -->
+    <main class="studio-main">
+      <!-- Left/Center: 2x2 Camera Grid + Switcher Bar -->
+      <section class="multiview-stage">
+        <div class="camera-grid" id="cameraGrid">
+          <!-- Populated dynamically for CAM 1..4 -->
+        </div>
+
+        <!-- Program Switcher Bar -->
+        <div class="switcher-bar">
+          <div class="switcher-left">
+            <span class="switcher-label">PROGRAM SWITCHER <small>(Keys 1–4)</small></span>
+            <div class="switcher-buttons" id="switcherButtons">
+              <button class="pgm-btn" data-slot="1"><span class="key-cap">1</span> CAM 1</button>
+              <button class="pgm-btn" data-slot="2"><span class="key-cap">2</span> CAM 2</button>
+              <button class="pgm-btn" data-slot="3"><span class="key-cap">3</span> CAM 3</button>
+              <button class="pgm-btn" data-slot="4"><span class="key-cap">4</span> CAM 4</button>
+            </div>
+          </div>
+
+          <div class="switcher-right">
+            <button class="btn btn-cut" id="btnCut" title="Swap Program & Preview (Spacebar)">CUT</button>
+            <div class="saver-group" id="saverGroup" title="Keep Active/Program camera at 120fps while throttling inactive cameras to 30/60fps to save laptop CPU/iGPU">
+              <label class="toggle-chip saver-chip">
+                <input type="checkbox" id="chkNotebookSaver" />
+                <span>🔋 Notebook Saver</span>
+              </label>
+              <select id="selNotebookFps" class="saver-select" title="Inactive camera FPS cap">
+                <option value="30" selected>Inactive: 30 fps</option>
+                <option value="60">Inactive: 60 fps</option>
+              </select>
+            </div>
+            <label class="toggle-chip" title="Audio Follows Video: automatically mute non-program cameras">
+              <input type="checkbox" id="chkAfv" />
+              <span>AFV</span>
+            </label>
+            <div class="pgm-indicator">
+              <span class="pgm-dot"></span>
+              <span id="pgmStatusText">PGM: CAM 1</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Selected Camera Control Inspector -->
+      <aside class="inspector-panel">
+        <div class="inspector-header">
+          <div>
+            <h2 id="inspectorTitle">CAM 1 Inspector</h2>
+            <div class="inspector-sub" id="inspectorSubtitle">Unassigned • Offline</div>
+          </div>
+          <button class="btn btn-sm btn-danger" id="btnInspectorProgram">Go Live</button>
+        </div>
+
+        <nav class="inspector-tabs" id="inspectorTabs">
+          <button class="tab-btn active" data-tab="stream">Video &amp; Lens</button>
+          <button class="tab-btn" data-tab="optics">Optics</button>
+          <button class="tab-btn" data-tab="audio">Audio &amp; Sync</button>
+          <button class="tab-btn" data-tab="power">Power</button>
+        </nav>
+
+        <div class="inspector-body">
+          <!-- TAB 1: Video & Lens -->
+          <div class="tab-pane active" id="tab-stream">
+            <div class="control-group">
+              <h3>Lens &amp; Smooth Zoom</h3>
+              <div class="segmented" id="lensButtons">
+                <button data-lens="0.5x">0.5x</button>
+                <button data-lens="1x" class="active">1x</button>
+                <button data-lens="2x">2x</button>
+                <button data-lens="3x">3x</button>
+              </div>
+              <label class="slider-field" style="margin-top:8px">
+                <div class="slider-head">
+                  <span>Smooth Zoom</span>
+                  <strong id="valZoom">1.0x</strong>
+                </div>
+                <input type="range" id="ctrlZoom" min="0.5" max="10.0" step="0.1" value="1.0" />
+              </label>
+            </div>
+
+            <div class="control-group">
+              <h3>Stream Encoder</h3>
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>Resolution</span>
+                  <select id="ctrlResolution">
+                    <option value="3840x2160">4K (3840×2160)</option>
+                    <option value="2560x1440">1440p (2560×1440)</option>
+                    <option value="1920x1080" selected>1080p (1920×1080) ★</option>
+                    <option value="1280x720">720p (1280×720)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Frame Rate</span>
+                  <select id="ctrlFps">
+                    <option value="24">24 fps</option>
+                    <option value="30">30 fps</option>
+                    <option value="60">60 fps</option>
+                    <option value="120">120 fps</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Codec</span>
+                  <select id="ctrlCodec">
+                    <option value="h264">H.264 (AVC)</option>
+                    <option value="hevc">HEVC (H.265)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Transport</span>
+                  <select id="ctrlTransport">
+                    <option value="srt">SRT (Low-Latency)</option>
+                    <option value="tcp">Raw TCP (USB/LAN)</option>
+                  </select>
+                </label>
+              </div>
+              <label class="slider-field">
+                <div class="slider-head">
+                  <span>Bitrate</span>
+                  <strong id="valBitrate">18 Mbps</strong>
+                </div>
+                <input type="range" id="ctrlBitrate" min="5" max="50" step="1" value="18" />
+              </label>
+            </div>
+
+            <div class="control-group">
+              <h3>Stabilization &amp; Transform</h3>
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>EIS Stabilization</span>
+                  <select id="ctrlEis">
+                    <option value="off">Off</option>
+                    <option value="standard">Standard</option>
+                    <option value="cinematic">Cinematic</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Orientation</span>
+                  <select id="ctrlOrientation">
+                    <option value="landscape_16_9">Landscape 16:9</option>
+                    <option value="portrait_9_16">Portrait 9:16</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-row-inline">
+                <label class="field" style="flex:1">
+                  <span>Rotate</span>
+                  <select id="ctrlRotate">
+                    <option value="0">0°</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="270">270°</option>
+                  </select>
+                </label>
+                <label class="toggle-chip" style="margin-top:16px">
+                  <input type="checkbox" id="ctrlFlipH" />
+                  <span>Mirror H</span>
+                </label>
+                <label class="toggle-chip" style="margin-top:16px">
+                  <input type="checkbox" id="ctrlFlipV" />
+                  <span>Flip V</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="group-head">
+                <h3>Color Grading (Profile Saved)</h3>
+                <button class="btn-link" id="btnResetColor">Reset</button>
+              </div>
+              <label class="slider-field">
+                <div class="slider-head"><span>Brightness</span><strong id="valBrightness">1.00</strong></div>
+                <input type="range" id="ctrlBrightness" min="0.5" max="1.5" step="0.02" value="1.0" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Contrast</span><strong id="valContrast">1.00</strong></div>
+                <input type="range" id="ctrlContrast" min="0.5" max="1.5" step="0.02" value="1.0" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Saturation</span><strong id="valSaturation">1.00</strong></div>
+                <input type="range" id="ctrlSaturation" min="0.0" max="2.0" step="0.02" value="1.0" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Gamma</span><strong id="valGamma">1.00</strong></div>
+                <input type="range" id="ctrlGamma" min="0.5" max="2.0" step="0.02" value="1.0" />
+              </label>
+            </div>
+          </div>
+
+          <!-- TAB 2: Manual Optics -->
+          <div class="tab-pane" id="tab-optics">
+            <div class="control-group">
+              <h3>AE / AWB / AF Locks</h3>
+              <div class="lock-row">
+                <button class="lock-btn" id="btnAeLock">AE Lock</button>
+                <button class="lock-btn" id="btnAwbLock">AWB Lock</button>
+                <button class="lock-btn" id="btnAfLock">AF Lock</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="group-head">
+                <h3>Exposure</h3>
+                <div class="segmented segmented-sm" id="expModeButtons">
+                  <button data-mode="auto" class="active">Auto</button>
+                  <button data-mode="manual">Manual</button>
+                </div>
+              </div>
+              <label class="slider-field">
+                <div class="slider-head"><span>ISO</span><strong id="valIso">400</strong></div>
+                <input type="range" id="ctrlIso" min="50" max="6400" step="50" value="400" />
+              </label>
+              <label class="field">
+                <span>Shutter Speed</span>
+                <select id="ctrlShutter">
+                  <option value="33333">1/30 s</option>
+                  <option value="20000">1/50 s</option>
+                  <option value="16666">1/60 s</option>
+                  <option value="10000">1/100 s</option>
+                  <option value="8333" selected>1/120 s</option>
+                  <option value="4000">1/250 s</option>
+                  <option value="2000">1/500 s</option>
+                  <option value="1000">1/1000 s</option>
+                  <option value="500">1/2000 s</option>
+                </select>
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>EV Compensation</span><strong id="valEv">0.0</strong></div>
+                <input type="range" id="ctrlEv" min="-3.0" max="3.0" step="0.1" value="0.0" />
+              </label>
+            </div>
+
+            <div class="control-group">
+              <div class="group-head">
+                <h3>Focus</h3>
+                <div class="segmented segmented-sm" id="focusModeButtons">
+                  <button data-mode="auto" class="active">Auto</button>
+                  <button data-mode="manual">Manual</button>
+                </div>
+              </div>
+              <label class="slider-field">
+                <div class="slider-head"><span>Manual Focus (Near → ∞)</span><strong id="valFocus">0.50</strong></div>
+                <input type="range" id="ctrlFocus" min="0.0" max="1.0" step="0.01" value="0.5" />
+              </label>
+              <button class="btn btn-full" id="btnArmTapFocus">
+                🎯 Arm Tap-to-Focus (or Shift+Click Video)
+              </button>
+            </div>
+
+            <div class="control-group">
+              <div class="group-head">
+                <h3>White Balance</h3>
+                <div class="segmented segmented-sm" id="wbModeButtons">
+                  <button data-mode="auto" class="active">Auto</button>
+                  <button data-mode="manual">Manual</button>
+                </div>
+              </div>
+              <label class="slider-field">
+                <div class="slider-head"><span>Temperature</span><strong id="valKelvin">5600 K</strong></div>
+                <input type="range" id="ctrlKelvin" min="2500" max="8500" step="100" value="5600" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Tint</span><strong id="valTint">0</strong></div>
+                <input type="range" id="ctrlTint" min="-50" max="50" step="1" value="0" />
+              </label>
+            </div>
+          </div>
+
+          <!-- TAB 3: Audio & Sync -->
+          <div class="tab-pane" id="tab-audio">
+            <div class="audio-warning-box hidden" id="audioWarningBox">
+              <strong>⚠ Bluetooth Mic Fallback Active</strong>
+              <p id="audioWarningText"></p>
+            </div>
+
+            <div class="control-group">
+              <h3>Channel Mute &amp; Level</h3>
+              <div class="audio-meter-row">
+                <button class="btn btn-mute" id="btnAudioMute">🔊 Unmuted</button>
+                <div class="vu-track">
+                  <div class="vu-fill" id="inspectorVuFill"></div>
+                </div>
+                <span class="vu-val" id="inspectorVuVal">-60 dB</span>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <h3>Mobile Audio Input Source</h3>
+              <label class="field">
+                <span>Input Selector</span>
+                <select id="ctrlAudioInput">
+                  <option value="builtin_mic">Built-in Microphone</option>
+                  <option value="bluetooth_mic">Bluetooth Mic (HFP / BLE / DJI Mic)</option>
+                  <option value="disabled">Disabled (Video-Only Mode)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>BT Failure Graceful Fallback Policy</span>
+                <select id="ctrlAudioFallback">
+                  <option value="builtin_mic">Fallback to Built-in Mic</option>
+                  <option value="disabled">Fallback to Video-Only (Disabled)</option>
+                </select>
+              </label>
+              <div class="meta-line">
+                Active on Phone: <strong id="valActiveAudioSource">—</strong>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <div class="group-head">
+                <h3>A/V Sync Offset &amp; Gain</h3>
+                <button class="btn-link" id="btnResetSync">Reset 0 ms</button>
+              </div>
+              <label class="slider-field">
+                <div class="slider-head"><span>Sync Offset (ms)</span><strong id="valSyncOffset">0 ms</strong></div>
+                <input type="range" id="ctrlSyncOffset" min="-500" max="500" step="5" value="0" />
+              </label>
+              <label class="slider-field">
+                <div class="slider-head"><span>Input Gain</span><strong id="valAudioGain">0.0 dB</strong></div>
+                <input type="range" id="ctrlAudioGain" min="-24" max="12" step="0.5" value="0" />
+              </label>
+            </div>
+          </div>
+
+          <!-- TAB 4: Power & Link -->
+          <div class="tab-pane" id="tab-power">
+            <div class="control-group">
+              <h3>Stealth &amp; Thermal Protection</h3>
+              <label class="switch-card">
+                <div>
+                  <strong>Stealth Black Screen Mode</strong>
+                  <small>Disable mobile preview, 0% brightness, pure black OLED overlay (double-tap to wake). Video keeps streaming.</small>
+                </div>
+                <input type="checkbox" id="ctrlStealth" />
+              </label>
+              <label class="switch-card">
+                <div>
+                  <strong>Remote Standby / Sleep</strong>
+                  <small>Pause camera sensor &amp; encoder to cool phone below 42°C while keeping WebSocket control alive.</small>
+                </div>
+                <input type="checkbox" id="ctrlStandby" />
+              </label>
+            </div>
+
+            <div class="control-group">
+              <h3>USB / Wi-Fi Transport</h3>
+              <label class="field">
+                <span>Connection Preference</span>
+                <select id="ctrlTransportPref">
+                  <option value="auto">Auto (Prefer USB, Failover to Wi-Fi)</option>
+                  <option value="usb">USB Tunnel Only (ADB / usbmuxd)</option>
+                  <option value="wifi">Wi-Fi LAN Only (SRT)</option>
+                </select>
+              </label>
+              <div class="endpoint-box" id="slotEndpointsBox">
+                <div><span>SRT Ingest:</span> <code id="valSrtPort">—</code></div>
+                <div><span>USB/TCP Ingest:</span> <code id="valTcpPort">—</code></div>
+                <div><span>Device LAN IP:</span> <code id="valDeviceIp">—</code></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Collapsible Event Log Drawer -->
+    <section class="event-drawer hidden" id="eventDrawer">
+      <div class="drawer-header">
+        <strong>System &amp; Telemetry Event Log</strong>
+        <button class="btn btn-sm" id="btnCloseEvents">Close</button>
+      </div>
+      <div class="event-list" id="eventList"></div>
+    </section>
+  </div>
+
+  <!-- OBS Feeds Modal -->
+  <div class="modal-backdrop hidden" id="obsModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>OBS Studio Integration Feeds</h2>
+        <button class="btn btn-sm" id="btnCloseObsModal">Close</button>
+      </div>
+      <div class="modal-body" id="obsModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
