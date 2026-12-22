@@ -166,6 +166,8 @@ class OBSOutputManager:
             )
 
             while not self._stop_event.is_set():
+                # Clear wakeup flag BEFORE scanning all 4 slots so a frame arriving mid-scan is NEVER missed!
+                self.stream_manager.spout_frame_event.clear()
                 prog_slot = self.switcher.state.program_slot
                 now = time.monotonic()
                 sent_any = False
@@ -196,7 +198,6 @@ class OBSOutputManager:
                 # Event-driven wake: immediately pushes decoded frames at full 60fps with near-0% idle CPU
                 if not sent_any:
                     self.stream_manager.spout_frame_event.wait(timeout=0.008)
-                self.stream_manager.spout_frame_event.clear()
         except Exception as exc:
             logger.exception("Spout2 loop stopped due to error: %s", exc)
         finally:

@@ -821,7 +821,7 @@ class CameraStreamWorker:
                 logger.info("CAM %d TCP stream connected from %s:%d", self.slot_id, addr[0], addr[1])
                 try:
                     conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                    conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 128 * 1024)
+                    conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 512 * 1024)
                 except OSError:
                     pass
                 conn.settimeout(1.0)
@@ -1010,7 +1010,7 @@ class CameraStreamWorker:
         def _open_decoder(codec_name: str) -> Any:
             ctx = av.CodecContext.create(codec_name, "r")
             ctx.thread_type = "SLICE"  # CRITICAL: SLICE (never FRAME!) = 0 buffered frames!
-            ctx.thread_count = 4
+            ctx.thread_count = 2       # Optimal for 4 concurrent cameras (8 total threads instead of 16 thrashing CPU)
             ctx.options = {"flags": "low_delay", "flags2": "fast"}
             ctx.open()
             return ctx
@@ -1099,17 +1099,16 @@ class CameraStreamWorker:
                 if not frames:
                     continue
 
-                # Live-edge catch-up: check if more data is already queued in buf or kernel socket
-                has_more_queued = len(buf) >= header_size
-                if not has_more_queued:
-                    try:
-                        rlist, _, _ = select.select([conn], [], [], 0.0)
-                        has_more_queued = bool(rlist)
-                    except Exception:
-                        has_more_queued = False
+                # Live-edge catch-up: only skip YUV->RGBA conversion when an ENTIRE newer OMNI frame
+                # is already buffered in RAM (never drop a good frame just because a partial TCP segment arrived!)
+                has_complete_newer_frame = False
+                if len(buf) >= header_size and buf[:4] == OMNI_RAW_MAGIC:
+                    _, _, next_len, _ = OMNI_RAW_HEADER_STRUCT.unpack_from(buf, 0)
+                    if 0 < next_len <= 8_000_000 and len(buf) >= (header_size + next_len):
+                        has_complete_newer_frame = True
 
-                if has_more_queued and skipped_rgba < 5:
-                    # Skip expensive YUV->RGBA copy on stale frame so we snap immediately to live edge!
+                if has_complete_newer_frame and skipped_rgba < 3:
+                    # Skip expensive YUV->RGBA copy on genuinely stale frame so we snap immediately to live edge!
                     skipped_rgba += 1
                     continue
 
