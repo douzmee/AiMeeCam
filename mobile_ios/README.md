@@ -71,7 +71,7 @@ mobile_ios/
 
 1. Push โค้ดขึ้น GitHub Repository ของคุณ (Public หรือ Private)
 2. ไปที่แท็บ **Actions** บน GitHub → เลือก Workflow ชื่อ **Build OmniCam iOS (.ipa)** → กด **Run workflow**
-3. รอประมาณ 2–3 นาที (GitHub จะใช้เครื่อง `macos-14` + Xcode บน Cloud Build ให้ฟรี) จากนั้นดาวน์โหลดไฟล์ Artifact ชื่อ **`OmniCam-iOS-IPA`** (`OmniCam-iOS-unsigned.ipa`) ลงเครื่อง Windows
+3. รอประมาณ 2–3 นาที (GitHub จะใช้เครื่อง `macos-15` + Xcode บน Cloud Build ให้ฟรี) จากนั้นดาวน์โหลดไฟล์ Artifact ชื่อ **`OmniCam-iOS-IPA`** (`OmniCam-iOS-unsigned.ipa`) ลงเครื่อง Windows
 4. ติดตั้งลง iPhone/iPad จาก Windows ด้วย **[Sideloadly](https://sideloadly.io/)** หรือ **[AltStore](https://altstore.io/)**:
    - เปิด **Sideloadly** บน Windows → เสียบสาย USB ต่อ iPhone/iPad (ต้องติดตั้ง iTunes/Apple Devices ไว้ใน Windows)
    - ลากไฟล์ `OmniCam-iOS-unsigned.ipa` วางลงใน Sideloadly → กรอก Apple ID ของคุณ → กด **Start**
