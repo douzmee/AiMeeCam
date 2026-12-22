@@ -72,6 +72,7 @@ def main() -> None:
     # Import after OMNICAM_PORT is finalized so config.HTTP_PORT matches
     import uvicorn
     from pc_hub.config import get_lan_ips
+    from pc_hub.server import app as fastapi_app
 
     lan_ips = get_lan_ips()
     lan_url = f"http://{lan_ips[0]}:{port}" if lan_ips else f"http://127.0.0.1:{port}"
@@ -90,7 +91,8 @@ def main() -> None:
 
         threading.Thread(target=_open_browser, daemon=True).start()
 
-    uvicorn.run("pc_hub.server:app", host="0.0.0.0", port=port, log_level="info")
+    # Pass imported app object directly & disable ANSI colors so PyInstaller --windowed never crashes on isatty()
+    uvicorn.run(fastapi_app, host="0.0.0.0", port=port, log_level="info", use_colors=False)
 
 
 if __name__ == "__main__":

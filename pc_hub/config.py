@@ -9,28 +9,56 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-BASE_DIR: Path = Path(__file__).resolve().parent.parent
-PC_HUB_DIR: Path = Path(__file__).resolve().parent
-PROFILES_DIR: Path = BASE_DIR / "profiles"
-STATIC_DIR: Path = PC_HUB_DIR / "static"
-UPDATES_DIR: Path = PC_HUB_DIR / "updates"
+IS_FROZEN: bool = bool(getattr(sys, "frozen", False))
+if IS_FROZEN:
+    _MEIPASS = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    BASE_DIR: Path = Path(sys.executable).resolve().parent
+    PC_HUB_DIR: Path = _MEIPASS / "pc_hub"
+    STATIC_DIR: Path = _MEIPASS / "pc_hub" / "static"
+    BUNDLED_PROFILES_DIR: Path = _MEIPASS / "profiles"
+    USER_DATA_DIR: Path = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "OmniCamHubStudio"
+    PROFILES_DIR: Path = USER_DATA_DIR / "profiles"
+    UPDATES_DIR: Path = BASE_DIR / "updates"
+else:
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    PC_HUB_DIR = Path(__file__).resolve().parent
+    STATIC_DIR = PC_HUB_DIR / "static"
+    BUNDLED_PROFILES_DIR = BASE_DIR / "profiles"
+    USER_DATA_DIR = BASE_DIR
+    PROFILES_DIR = BASE_DIR / "profiles"
+    UPDATES_DIR = PC_HUB_DIR / "updates"
+
 DEFAULT_ANDROID_APK_PATH: Path = (
     BASE_DIR / "mobile_android" / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
 )
 ANDROID_GRADLE_FILE: Path = BASE_DIR / "mobile_android" / "app" / "build.gradle.kts"
 HUB_VERSION: str = "1.3.1"
+DEFAULT_ANDROID_VERSION_CODE: int = 6
 DEFAULT_APP_CHANGELOG: str = (
     "v1.3.1: Unlocked selectable Resolution (720p/1080p/1440p/4K), FPS (30/60/120), Bitrate (5-50 Mbps), "
     "full 2-way Web Dashboard sync, sensorLandscape/Portrait/Auto rotation support on Android, "
     "iOS 15.0+ companion parity, and 4-camera anti-hiccup optimizations."
 )
 
-# Ensure profiles & updates directories exist
-PROFILES_DIR.mkdir(parents=True, exist_ok=True)
-UPDATES_DIR.mkdir(parents=True, exist_ok=True)
+# Ensure writable profiles directory exists (seed bundled profiles on first run in frozen/installed mode)
+try:
+    PROFILES_DIR.mkdir(parents=True, exist_ok=True)
+    if IS_FROZEN and BUNDLED_PROFILES_DIR.is_dir():
+        for src_prof in BUNDLED_PROFILES_DIR.glob("*.json"):
+            dst_prof = PROFILES_DIR / src_prof.name
+            if not dst_prof.exists():
+                shutil.copy2(src_prof, dst_prof)
+except OSError:
+    pass
+
+try:
+    UPDATES_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
 
 # Network & Port Allocation (matches docs/protocol_spec.md)
 HUB_HOST: str = os.environ.get("OMNICAM_HOST", "0.0.0.0")
@@ -360,8 +388,8 @@ def resolve_latest_apk_path() -> Optional[Path]:
 
 
 def get_android_app_version_info() -> Dict[str, Any]:
-    """Read Android APK version metadata from pc_hub/updates/version.json or mobile_android/app/build.gradle.kts."""
-    version_code = 1
+    """Read Android APK version metadata from updates/version.json or mobile_android/app/build.gradle.kts."""
+    version_code = DEFAULT_ANDROID_VERSION_CODE
     version_name = HUB_VERSION
     changelog = DEFAULT_APP_CHANGELOG
 

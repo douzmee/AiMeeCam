@@ -455,13 +455,20 @@ class OmniCamDesktopLauncher(ctk.CTk):
     def start_server(self) -> None:
         if self.server_proc is not None and self.server_proc.poll() is None:
             return
-        self._append_log(f"[Launcher] Starting OmniCam Hub via: {self.server_python} -m pc_hub.launcher")
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
+        env["OMNICAM_NO_BROWSER"] = "1"
+        env.setdefault("OMNICAM_ENABLE_SPOUT", "1")
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable, "--run-server"]
+            self._append_log(f"[Launcher] Starting standalone OmniCam Hub server ({sys.executable} --run-server)")
+        else:
+            cmd = [self.server_python, "-u", "-m", "pc_hub.launcher"]
+            self._append_log(f"[Launcher] Starting OmniCam Hub via: {self.server_python} -m pc_hub.launcher")
         try:
             self.server_proc = subprocess.Popen(
-                [self.server_python, "-u", "-m", "pc_hub.launcher"],
+                cmd,
                 cwd=str(self.project_root),
                 env=env,
                 stdout=subprocess.PIPE,
@@ -667,6 +674,14 @@ class OmniCamDesktopLauncher(ctk.CTk):
 
 
 def main() -> None:
+    if "--run-server" in sys.argv:
+        # Subprocess mode used by standalone PyInstaller .exe to run pc_hub without external Python!
+        os.environ.setdefault("OMNICAM_NO_BROWSER", "1")
+        from pc_hub.launcher import main as server_main
+
+        server_main()
+        return
+
     app = OmniCamDesktopLauncher()
     app.mainloop()
 
