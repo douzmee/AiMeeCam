@@ -543,15 +543,17 @@ private struct ServerSettingsSheet: View {
                             .foregroundColor(.secondary)
                     }
 
-                    Button("Apply Video Settings Now") {
+                    Button {
                         viewModel.applyVideoSettings(
                             resolution: draftResolution,
                             fps: draftFps,
                             bitrateMbps: draftBitrateMbps,
                             syncToHub: true
                         )
+                    } label: {
+                        Text("Apply Video Settings Now")
+                            .fontWeight(.semibold)
                     }
-                    .fontWeight(.semibold)
                 }
 
                 Section("Python Server (OmniCam PC Hub)") {
@@ -643,7 +645,7 @@ private struct ServerSettingsSheet: View {
                     Button("Close") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(viewModel.isStreaming ? "Save & Apply" : "Save & Start") {
+                    Button {
                         viewModel.applyVideoSettings(
                             resolution: draftResolution,
                             fps: draftFps,
@@ -654,8 +656,10 @@ private struct ServerSettingsSheet: View {
                             viewModel.startStreaming()
                         }
                         dismiss()
+                    } label: {
+                        Text(viewModel.isStreaming ? "Save & Apply" : "Save & Start")
+                            .fontWeight(.bold)
                     }
-                    .fontWeight(.bold)
                 }
             }
         }

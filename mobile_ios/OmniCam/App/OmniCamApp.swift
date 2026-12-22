@@ -32,7 +32,7 @@ struct OmniCamApp: App {
         WindowGroup {
             ContentView(viewModel: viewModel)
                 .preferredColorScheme(.dark)
-                .statusBarHidden(true)
+                .statusBar(hidden: true)
                 .hideHomeIndicatorCompat()
                 .onAppear {
                     UIApplication.shared.isIdleTimerDisabled = true
