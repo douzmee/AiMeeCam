@@ -153,9 +153,6 @@ public final class H264HardwareEncoder {
         let gopSec = OmniCamProtocolConstants.lockedGopSec
 
         var sessionOut: VTCompressionSession?
-        let encoderSpec: [CFString: Any] = [
-            kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true
-        ]
 
         let outputCallback: VTCompressionOutputCallback = { refCon, _, status, infoFlags, sampleBuffer in
             guard let refCon else { return }
@@ -168,7 +165,7 @@ public final class H264HardwareEncoder {
             width: width,
             height: height,
             codecType: kCMVideoCodecType_H264,
-            encoderSpecification: encoderSpec as CFDictionary,
+            encoderSpecification: nil,
             imageBufferAttributes: nil,
             compressedDataAllocator: nil,
             outputCallback: outputCallback,

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 public struct ContentView: View {
     @ObservedObject var viewModel: OmniCamViewModel

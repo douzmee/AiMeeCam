@@ -527,9 +527,11 @@ public final class CameraCaptureManager: NSObject {
             }
 
             // Disable automatic Video HDR to maintain rock-solid 60fps & standard Rec.709 H.264 colors
-            device.automaticallyAdjustsVideoHDREnabled = false
-            if device.isVideoHDREnabled {
-                device.isVideoHDREnabled = false
+            if device.activeFormat.isVideoHDRSupported {
+                device.automaticallyAdjustsVideoHDREnabled = false
+                if device.isVideoHDREnabled {
+                    device.isVideoHDREnabled = false
+                }
             }
 
             // Smooth continuous autofocus by default (like Android CONTROL_AF_MODE_CONTINUOUS_VIDEO)

@@ -95,15 +95,6 @@ public final class OmniCamViewModel: ObservableObject {
         wireSubsystems()
     }
 
-    deinit {
-        telemetryTimer?.invalidate()
-        mdnsBrowser.stop()
-        streamTransport.disconnect()
-        hubClient.disconnect()
-        videoEncoder.stop()
-        cameraManager.stopSession()
-    }
-
     // MARK: - Lifecycle
 
     public func onAppAppear() {

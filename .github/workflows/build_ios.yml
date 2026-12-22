@@ -21,6 +21,7 @@ jobs:
       - name: Build Unsigned Release App (arm64 iphoneos)
         working-directory: mobile_ios
         run: |
+          set -o pipefail
           xcodebuild \
             -project OmniCam.xcodeproj \
             -scheme OmniCam \
@@ -31,7 +32,11 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            clean build
+            clean build 2>&1 | tee build.log || {
+              echo "=== XCODEBUILD ERRORS ==="
+              grep -n "error:" build.log || true
+              exit 65
+            }
 
       - name: Package Unsigned IPA (Ready for Sideloadly / AltStore)
         working-directory: mobile_ios
