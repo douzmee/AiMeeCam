@@ -2,14 +2,14 @@ name: OmniCam
 options:
   bundleIdPrefix: com.omnicam
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
   xcodeVersion: "15.0"
 
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.3.0"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "1.3.1"
+    CURRENT_PROJECT_VERSION: "3"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
 
@@ -17,7 +17,7 @@ targets:
   OmniCam:
     type: application
     platform: iOS
-    deploymentTarget: "16.0"
+    deploymentTarget: "15.0"
     sources:
       - path: OmniCam
         excludes:

@@ -33,7 +33,7 @@ struct OmniCamApp: App {
             ContentView(viewModel: viewModel)
                 .preferredColorScheme(.dark)
                 .statusBarHidden(true)
-                .persistentSystemOverlays(.hidden)
+                .hideHomeIndicatorCompat()
                 .onAppear {
                     UIApplication.shared.isIdleTimerDisabled = true
                     viewModel.onAppAppear()
@@ -49,6 +49,17 @@ struct OmniCamApp: App {
                         break
                     }
                 }
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func hideHomeIndicatorCompat() -> some View {
+        if #available(iOS 16.0, *) {
+            self.persistentSystemOverlays(.hidden)
+        } else {
+            self
         }
     }
 }

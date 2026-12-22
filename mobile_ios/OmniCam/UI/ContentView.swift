@@ -513,7 +513,7 @@ private struct ServerSettingsSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Section("Video Quality (Synced With PC Hub)") {
                     Picker("Resolution", selection: $draftResolution) {
@@ -560,7 +560,7 @@ private struct ServerSettingsSheet: View {
                             .frame(width: 90, alignment: .leading)
                         TextField("192.168.1.10", text: $viewModel.serverIP)
                             .keyboardType(.decimalPad)
-                            .autocorrectionDisabled()
+                            .disableAutocorrection(true)
                             .textInputAutocapitalization(.never)
                     }
                     HStack {
@@ -611,8 +611,20 @@ private struct ServerSettingsSheet: View {
                 }
 
                 Section("Low-Latency Engine") {
-                    LabeledContent("Encoder Mode", value: "H.264 HW CBR • 0 B-Frames • 1s IDR")
-                    LabeledContent("Wire Protocol", value: "OMNI-RAW Annex-B (TCP_NODELAY)")
+                    HStack {
+                        Text("Encoder Mode")
+                        Spacer()
+                        Text("H.264 HW CBR • 0 B-Frames • 1s IDR")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    HStack {
+                        Text("Wire Protocol")
+                        Spacer()
+                        Text("OMNI-RAW Annex-B (TCP_NODELAY)")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
                 }
             }
             .onChange(of: draftResolution) { newRes in
@@ -647,5 +659,6 @@ private struct ServerSettingsSheet: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
