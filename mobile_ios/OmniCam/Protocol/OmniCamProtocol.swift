@@ -8,16 +8,58 @@ public enum OmniCamProtocolConstants {
     public static let defaultControlPort: Int = 8765
     public static let tcpIngestBasePort: Int = 9100 // CAM 1..4 -> TCP 9101..9104
     public static let mdnsServiceType = "_omnicam._tcp"
-    public static let appVersion = "1.2.1"
+    public static let appVersion = "1.3.0"
 
-    // Hard-locked broadcast production spec (identical to mobile_android VideoEncoder.kt)
-    public static let lockedWidth: Int32 = 1920
-    public static let lockedHeight: Int32 = 1080
-    public static let lockedFps: Int = 60
-    public static let lockedBitrateBps: Int = 18_000_000
-    public static let lockedBitrateMbps: Double = 18.0
-    public static let lockedGopSec: Int = 1
-    public static let lockedCodec: String = "h264"
+    // Safe universal defaults (720p @ 30fps, 8 Mbps CBR H.264) for maximum compatibility across all devices.
+    // Users can freely switch up to 1080p/1440p/4K and 60fps from either the phone or PC Hub Web Dashboard.
+    public static let defaultWidth: Int32 = 1280
+    public static let defaultHeight: Int32 = 720
+    public static let defaultResolution: String = "1280x720"
+    public static let defaultFps: Int = 30
+    public static let defaultBitrateBps: Int = 8_000_000
+    public static let defaultBitrateMbps: Double = 8.0
+    public static let defaultGopSec: Int = 1
+    public static let defaultCodec: String = "h264"
+}
+
+public enum VideoResolutionPreset: String, CaseIterable, Identifiable {
+    case p720  = "1280x720"
+    case p1080 = "1920x1080"
+    case p1440 = "2560x1440"
+    case p4k   = "3840x2160"
+
+    public var id: String { rawValue }
+
+    public var shortLabel: String {
+        switch self {
+        case .p720: return "720p"
+        case .p1080: return "1080p"
+        case .p1440: return "1440p"
+        case .p4k: return "4K"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .p720: return "720p (1280×720)"
+        case .p1080: return "1080p (1920×1080)"
+        case .p1440: return "1440p (2560×1440)"
+        case .p4k: return "4K (3840×2160)"
+        }
+    }
+
+    public var dimensions: (width: Int32, height: Int32) {
+        switch self {
+        case .p720: return (1280, 720)
+        case .p1080: return (1920, 1080)
+        case .p1440: return (2560, 1440)
+        case .p4k: return (3840, 2160)
+        }
+    }
+
+    public static func from(_ resolution: String) -> VideoResolutionPreset {
+        return VideoResolutionPreset(rawValue: resolution.lowercased()) ?? .p720
+    }
 }
 
 public enum OmniMessageTypes {
@@ -286,12 +328,12 @@ public struct StreamConfigPayload: Codable {
     public var keyframe_interval_sec: Int
 
     public init(
-        resolution: String = "1920x1080",
-        fps: Int = OmniCamProtocolConstants.lockedFps,
-        codec: String = OmniCamProtocolConstants.lockedCodec,
-        bitrateMbps: Double = OmniCamProtocolConstants.lockedBitrateMbps,
+        resolution: String = OmniCamProtocolConstants.defaultResolution,
+        fps: Int = OmniCamProtocolConstants.defaultFps,
+        codec: String = OmniCamProtocolConstants.defaultCodec,
+        bitrateMbps: Double = OmniCamProtocolConstants.defaultBitrateMbps,
         transport: String = "tcp",
-        keyframeIntervalSec: Int = OmniCamProtocolConstants.lockedGopSec
+        keyframeIntervalSec: Int = OmniCamProtocolConstants.defaultGopSec
     ) {
         self.resolution = resolution
         self.fps = fps
@@ -303,12 +345,23 @@ public struct StreamConfigPayload: Codable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.resolution = try c.decodeIfPresent(String.self, forKey: .resolution) ?? "1920x1080"
-        self.fps = try c.decodeIfPresent(Int.self, forKey: .fps) ?? OmniCamProtocolConstants.lockedFps
-        self.codec = try c.decodeIfPresent(String.self, forKey: .codec) ?? OmniCamProtocolConstants.lockedCodec
-        self.bitrate_mbps = try c.decodeIfPresent(Double.self, forKey: .bitrate_mbps) ?? OmniCamProtocolConstants.lockedBitrateMbps
+        self.resolution = try c.decodeIfPresent(String.self, forKey: .resolution) ?? OmniCamProtocolConstants.defaultResolution
+        self.fps = try c.decodeIfPresent(Int.self, forKey: .fps) ?? OmniCamProtocolConstants.defaultFps
+        self.codec = try c.decodeIfPresent(String.self, forKey: .codec) ?? OmniCamProtocolConstants.defaultCodec
+        self.bitrate_mbps = try c.decodeIfPresent(Double.self, forKey: .bitrate_mbps) ?? OmniCamProtocolConstants.defaultBitrateMbps
         self.transport = try c.decodeIfPresent(String.self, forKey: .transport) ?? "tcp"
-        self.keyframe_interval_sec = try c.decodeIfPresent(Int.self, forKey: .keyframe_interval_sec) ?? OmniCamProtocolConstants.lockedGopSec
+        self.keyframe_interval_sec = try c.decodeIfPresent(Int.self, forKey: .keyframe_interval_sec) ?? OmniCamProtocolConstants.defaultGopSec
+    }
+
+    public func parsedSize() -> (width: Int32, height: Int32) {
+        let parts = resolution.lowercased().split(separator: "x")
+        if parts.count == 2,
+           let w = Int32(parts[0]), let h = Int32(parts[1]),
+           w >= 320, h >= 240
+        {
+            return (w, h)
+        }
+        return (OmniCamProtocolConstants.defaultWidth, OmniCamProtocolConstants.defaultHeight)
     }
 }
 

@@ -160,12 +160,13 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         settingsStore = LocalSettingsStore(this)
         localSettings = settingsStore.load()
 
-        // Seed initial configs with hard-locked broadcast spec (1080p @ 60fps, H.264 CBR 18 Mbps, Landscape)
+        // Seed initial configs from persisted local settings (defaults to safe 720p @ 30fps, 8 Mbps CBR)
         currentStreamConfig = enforceBroadcastHardLock(
             currentStreamConfig.copy(
                 resolution = localSettings.resolution,
                 fps = localSettings.fps,
-                codec = localSettings.codec
+                codec = localSettings.codec,
+                bitrateMbps = localSettings.bitrateMbps
             )
         )
         currentCameraControl = currentCameraControl.copy(
@@ -642,7 +643,13 @@ class MainActivity : AppCompatActivity(), HubControlListener {
     }
 
     private fun enforceBroadcastHardLock(cfg: StreamConfigPayload): StreamConfigPayload {
-        if (!VideoEncoder.HARD_LOCK_BROADCAST_SPEC) return cfg
+        if (!VideoEncoder.HARD_LOCK_BROADCAST_SPEC) {
+            return cfg.copy(
+                fps = cfg.fps.coerceIn(15, 120),
+                bitrateMbps = cfg.bitrateMbps.coerceIn(5.0, 50.0),
+                keyframeIntervalSec = cfg.keyframeIntervalSec.coerceIn(1, 5)
+            )
+        }
         return cfg.copy(
             resolution = "${VideoEncoder.LOCKED_WIDTH}x${VideoEncoder.LOCKED_HEIGHT}",
             fps = VideoEncoder.LOCKED_FPS,
@@ -820,9 +827,9 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         val encW = maxOf(baseW, baseH)
         val encH = minOf(baseW, baseH)
 
-        // When hard-locked at 1080p@60fps, route through GlVideoPipeline -> VideoEncoder so
-        // seamless Back <-> Ultrawide <-> Front camera switching NEVER interrupts VideoEncoder or UDP/TCP!
-        val useDirectHs = !VideoEncoder.HARD_LOCK_BROADCAST_SPEC &&
+        // For 30fps and 60fps, always route through GlVideoPipeline -> VideoEncoder so
+        // seamless Back <-> Ultrawide <-> Front camera switching NEVER interrupts VideoEncoder or TCP socket!
+        val useDirectHs = lockedStream.fps > 60 &&
             allowDirectHighSpeed &&
             cameraController.willUseDirectHighSpeedEncoder(lockedStream, lockedCam, effectiveOrient)
 
@@ -898,6 +905,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         // Pre-fill Resolution
         when (currentStreamConfig.resolution) {
             "1280x720" -> dlgBinding.rbRes720.isChecked = true
+            "2560x1440" -> dlgBinding.rbRes1440.isChecked = true
             "3840x2160" -> dlgBinding.rbRes4k.isChecked = true
             else -> dlgBinding.rbRes1080.isChecked = true
         }
@@ -907,6 +915,32 @@ class MainActivity : AppCompatActivity(), HubControlListener {
             currentStreamConfig.fps <= 30 -> dlgBinding.rbFps30.isChecked = true
             currentStreamConfig.fps <= 60 -> dlgBinding.rbFps60.isChecked = true
             else -> dlgBinding.rbFps120.isChecked = true
+        }
+
+        // Pre-fill Bitrate (5..50 Mbps, progress = mbps - 5)
+        val initialMbps = currentStreamConfig.bitrateMbps.toInt().coerceIn(5, 50)
+        dlgBinding.seekBitrate.max = 45
+        dlgBinding.seekBitrate.progress = initialMbps - 5
+        dlgBinding.tvBitrateValue.text = "$initialMbps Mbps"
+        dlgBinding.seekBitrate.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                dlgBinding.tvBitrateValue.text = "${progress + 5} Mbps"
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        // Suggest sensible default bitrate when user taps a different resolution preset
+        dlgBinding.rgResolution.setOnCheckedChangeListener { _, checkedId ->
+            val fps60Plus = dlgBinding.rgFps.checkedRadioButtonId != R.id.rbFps30
+            val suggested = when (checkedId) {
+                R.id.rbRes720 -> if (fps60Plus) 12 else 8
+                R.id.rbRes1440 -> if (fps60Plus) 24 else 18
+                R.id.rbRes4k -> if (fps60Plus) 35 else 25
+                else -> if (fps60Plus) 18 else 12
+            }
+            dlgBinding.seekBitrate.progress = (suggested - 5).coerceIn(0, 45)
         }
 
         // Pre-fill Orientation
@@ -944,6 +978,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
             .setPositiveButton("Apply") { _, _ ->
                 val chosenRes = when (dlgBinding.rgResolution.checkedRadioButtonId) {
                     R.id.rbRes720 -> "1280x720"
+                    R.id.rbRes1440 -> "2560x1440"
                     R.id.rbRes4k -> "3840x2160"
                     else -> "1920x1080"
                 }
@@ -952,6 +987,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
                     R.id.rbFps60 -> 60
                     else -> 120
                 }
+                val chosenBitrateMbps = (dlgBinding.seekBitrate.progress + 5).coerceIn(5, 50).toDouble()
                 val chosenOrientMode = when (dlgBinding.rgOrientation.checkedRadioButtonId) {
                     R.id.rbOrientPortrait -> "portrait_9_16"
                     R.id.rbOrientLandscape -> "landscape_16_9"
@@ -984,6 +1020,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
                     LocalCameraSettings(
                         resolution = chosenRes,
                         fps = chosenFps,
+                        bitrateMbps = chosenBitrateMbps,
                         orientationMode = chosenOrientMode,
                         codec = chosenCodec,
                         hubIp = chosenIp,
@@ -1008,20 +1045,26 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         currentStreamConfig = currentStreamConfig.copy(
             resolution = next.resolution,
             fps = next.fps,
-            codec = next.codec
+            codec = next.codec,
+            bitrateMbps = next.bitrateMbps
         )
         currentCameraControl = currentCameraControl.copy(
             orientation = resolvedOrient
         )
 
-        val videoChanged = prevStream.resolution != currentStreamConfig.resolution ||
+        val encoderRestartNeeded = prevStream.resolution != currentStreamConfig.resolution ||
             prevStream.fps != currentStreamConfig.fps ||
             prevStream.codec != currentStreamConfig.codec ||
             prevOrient != resolvedOrient ||
             prev.orientationMode != next.orientationMode
+        val bitrateChanged = kotlin.math.abs(prevStream.bitrateMbps - currentStreamConfig.bitrateMbps) >= 0.1
 
-        if (videoChanged && pipelineStarted && !standbyActive) {
-            reconfigureVideoAndCamera(currentStreamConfig, currentCameraControl, forceRestartEncoder = true)
+        if (pipelineStarted && !standbyActive) {
+            if (encoderRestartNeeded) {
+                reconfigureVideoAndCamera(currentStreamConfig, currentCameraControl, forceRestartEncoder = true)
+            } else if (bitrateChanged) {
+                videoEncoder.updateBitrate(currentStreamConfig.bitrateMbps)
+            }
         }
 
         val networkChanged = prev.hubIp != next.hubIp ||
@@ -1130,18 +1173,18 @@ class MainActivity : AppCompatActivity(), HubControlListener {
     override fun onHubWelcome(welcome: HubWelcomePayload, connectionType: String) {
         currentConnectionType = connectionType
         currentIngestUrls = welcome.ingest
-        currentStreamConfig = enforceBroadcastHardLock(welcome.initialConfig.stream)
+        // Preserve this phone's local saved resolution/FPS/bitrate on initial connect so an old
+        // PC Hub default profile never forces 4K/120fps onto an older phone. Sync our active spec back to PC Hub!
+        currentStreamConfig = enforceBroadcastHardLock(
+            welcome.initialConfig.stream.copy(
+                resolution = localSettings.resolution,
+                fps = localSettings.fps,
+                codec = localSettings.codec,
+                bitrateMbps = localSettings.bitrateMbps
+            )
+        )
         currentCameraControl = welcome.initialConfig.camera.copy(orientation = "landscape_16_9")
         currentAudioConfig = welcome.initialConfig.audio
-
-        // Keep local settings synced with Hub profile (hard-locked Landscape 1080p60 H264)
-        localSettings = localSettings.copy(
-            resolution = currentStreamConfig.resolution,
-            fps = currentStreamConfig.fps,
-            codec = currentStreamConfig.codec,
-            orientationMode = "landscape_16_9"
-        )
-        settingsStore.save(localSettings)
 
         runOnUiThread {
             applyTallyUi(welcome.tally)
@@ -1157,6 +1200,8 @@ class MainActivity : AppCompatActivity(), HubControlListener {
                 audioRouter.applyConfig(currentAudioConfig)
                 connectMediaStreamForCurrentTransport()
             }
+            // Announce our active resolution/FPS/bitrate back to PC Hub so Web Dashboard matches immediately
+            wsClient.sendClientSettingsSync(currentStreamConfig, currentCameraControl)
             checkForHubAppUpdate(manual = false)
         }
     }
@@ -1165,12 +1210,13 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         val prev = currentStreamConfig
         val locked = enforceBroadcastHardLock(config)
         currentStreamConfig = locked
-        Log.i(TAG, "Hub stream_config received: ${config.resolution}@${config.fps}fps ${config.codec} -> locked ${locked.resolution}@${locked.fps}fps ${locked.codec} ${locked.bitrateMbps}Mbps (${locked.transport})")
+        Log.i(TAG, "Hub stream_config received -> applying ${locked.resolution}@${locked.fps}fps ${locked.codec} ${locked.bitrateMbps}Mbps (${locked.transport})")
 
         localSettings = localSettings.copy(
             resolution = locked.resolution,
             fps = locked.fps,
-            codec = locked.codec
+            codec = locked.codec,
+            bitrateMbps = locked.bitrateMbps
         )
         settingsStore.save(localSettings)
 
@@ -1452,6 +1498,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
     private fun renderTelemetryHud(tele: TelemetryPayload) {
         val resLabel = when (currentStreamConfig.resolution) {
             "3840x2160" -> "4K"
+            "2560x1440" -> "1440p"
             "1280x720" -> "720p"
             else -> "1080p"
         }

@@ -5,16 +5,18 @@ import com.omnicam.hub.network.HubEndpointParser
 
 /**
  * Local on-phone camera & connection settings persisted in SharedPreferences.
- * Works offline (even before connecting to PC Hub) and stays synced with PC Hub over WebSocket.
+ * Defaults to universal safe 720p @ 30fps, 8 Mbps CBR H.264 so older phones work effortlessly,
+ * while users can freely adjust up to 1080p/1440p/4K and 60/120fps from either phone or Web Dashboard.
  */
 data class LocalCameraSettings(
-    val resolution: String = "1920x1080",     // "1280x720" | "1920x1080" | "3840x2160"
-    val fps: Int = 120,                       // 30 | 60 | 120
-    val orientationMode: String = "auto",     // "auto" | "portrait_9_16" | "landscape_16_9"
-    val codec: String = "h264",               // "h264" | "hevc"
-    val hubIp: String = "",                   // Optional manual LAN IP override
-    val hubPort: Int = 8765,                  // PC Hub HTTP/WS port (default 8765)
-    val connectionMode: String = "auto"       // "auto" | "usb" | "wifi"
+    val resolution: String = "1280x720",        // "1280x720" | "1920x1080" | "2560x1440" | "3840x2160"
+    val fps: Int = 30,                          // 30 | 60 | 120
+    val bitrateMbps: Double = 8.0,              // 5.0 .. 50.0 Mbps
+    val orientationMode: String = "landscape_16_9", // "auto" | "portrait_9_16" | "landscape_16_9"
+    val codec: String = "h264",                 // "h264" | "hevc"
+    val hubIp: String = "",                     // Optional manual LAN IP override
+    val hubPort: Int = 8765,                    // PC Hub HTTP/WS port (default 8765)
+    val connectionMode: String = "auto"         // "auto" | "usb" | "wifi"
 )
 
 class LocalSettingsStore(context: Context) {
@@ -23,6 +25,7 @@ class LocalSettingsStore(context: Context) {
         private const val PREFS_NAME = "omnicam_local_settings"
         private const val KEY_RESOLUTION = "resolution"
         private const val KEY_FPS = "fps"
+        private const val KEY_BITRATE_MBPS = "bitrate_mbps"
         private const val KEY_ORIENTATION = "orientation_mode"
         private const val KEY_CODEC = "codec"
         private const val KEY_HUB_IP = "hub_ip"
@@ -38,11 +41,13 @@ class LocalSettingsStore(context: Context) {
         val parsed = HubEndpointParser.parse(rawIp)
         val cleanHost = parsed?.host ?: ""
         val cleanPort = parsed?.port ?: storedPort
+        val storedBitrate = prefs.getFloat(KEY_BITRATE_MBPS, 8.0f).toDouble().coerceIn(5.0, 50.0)
 
         val loaded = LocalCameraSettings(
-            resolution = prefs.getString(KEY_RESOLUTION, "1920x1080") ?: "1920x1080",
-            fps = prefs.getInt(KEY_FPS, 120),
-            orientationMode = prefs.getString(KEY_ORIENTATION, "auto") ?: "auto",
+            resolution = prefs.getString(KEY_RESOLUTION, "1280x720") ?: "1280x720",
+            fps = prefs.getInt(KEY_FPS, 30),
+            bitrateMbps = storedBitrate,
+            orientationMode = prefs.getString(KEY_ORIENTATION, "landscape_16_9") ?: "landscape_16_9",
             codec = prefs.getString(KEY_CODEC, "h264") ?: "h264",
             hubIp = cleanHost,
             hubPort = cleanPort,
@@ -61,6 +66,7 @@ class LocalSettingsStore(context: Context) {
         prefs.edit()
             .putString(KEY_RESOLUTION, settings.resolution)
             .putInt(KEY_FPS, settings.fps)
+            .putFloat(KEY_BITRATE_MBPS, settings.bitrateMbps.coerceIn(5.0, 50.0).toFloat())
             .putString(KEY_ORIENTATION, settings.orientationMode)
             .putString(KEY_CODEC, settings.codec)
             .putString(KEY_HUB_IP, cleanHost)

@@ -25,6 +25,11 @@ public final class H264HardwareEncoder {
     private var compressionSession: VTCompressionSession?
     private var running: Bool = false
     private var forceNextKeyFrame: Bool = false
+    private var currentWidth: Int32 = OmniCamProtocolConstants.defaultWidth
+    private var currentHeight: Int32 = OmniCamProtocolConstants.defaultHeight
+    private var currentFps: Int = OmniCamProtocolConstants.defaultFps
+    private var currentBitrateBps: Int = OmniCamProtocolConstants.defaultBitrateBps
+    private var currentGopSec: Int = OmniCamProtocolConstants.defaultGopSec
 
     // Cached Annex-B SPS + PPS parameter sets
     private var cachedConfigAnnexB: Data?
@@ -50,9 +55,44 @@ public final class H264HardwareEncoder {
 
     // MARK: - Lifecycle
 
-    public func start() {
+    public func start(
+        width: Int32 = OmniCamProtocolConstants.defaultWidth,
+        height: Int32 = OmniCamProtocolConstants.defaultHeight,
+        fps: Int = OmniCamProtocolConstants.defaultFps,
+        bitrateMbps: Double = OmniCamProtocolConstants.defaultBitrateMbps,
+        gopSec: Int = OmniCamProtocolConstants.defaultGopSec
+    ) {
+        let alignedW = max(320, (width / 2) * 2)
+        let alignedH = max(240, (height / 2) * 2)
+        let clampedFps = max(15, min(60, fps))
+        let clampedBps = Int(max(5.0, min(50.0, bitrateMbps)) * 1_000_000.0)
+        let clampedGop = max(1, min(5, gopSec))
+
         encoderQueue.async { [weak self] in
-            self?.startLocked()
+            self?.startLocked(
+                width: alignedW,
+                height: alignedH,
+                fps: clampedFps,
+                bitrateBps: clampedBps,
+                gopSec: clampedGop
+            )
+        }
+    }
+
+    /// Dynamically updates CBR bitrate (5–50 Mbps) live without restarting VTCompressionSession!
+    public func updateBitrate(bitrateMbps: Double) {
+        let clampedBps = Int(max(5.0, min(50.0, bitrateMbps)) * 1_000_000.0)
+        encoderQueue.async { [weak self] in
+            guard let self else { return }
+            self.currentBitrateBps = clampedBps
+            guard self.running, let session = self.compressionSession else { return }
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: clampedBps as CFNumber)
+            let bytesPerSec = clampedBps / 8
+            let dataRateLimits: [NSNumber] = [NSNumber(value: bytesPerSec), NSNumber(value: 1.0)]
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_DataRateLimits, value: dataRateLimits as CFArray)
+            if #available(iOS 16.0, *) {
+                VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ConstantBitRate, value: clampedBps as CFNumber)
+            }
         }
     }
 
@@ -139,18 +179,35 @@ public final class H264HardwareEncoder {
 
     // MARK: - Internal Session Setup (Runs Exclusively on encoderQueue)
 
-    private func startLocked() {
-        if running && compressionSession != nil {
+    private func startLocked(width: Int32, height: Int32, fps: Int, bitrateBps: Int, gopSec: Int) {
+        if running && compressionSession != nil
+            && currentWidth == width
+            && currentHeight == height
+            && currentFps == fps
+            && currentGopSec == gopSec
+        {
+            if currentBitrateBps != bitrateBps {
+                currentBitrateBps = bitrateBps
+                if let session = compressionSession {
+                    VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: bitrateBps as CFNumber)
+                    let bytesPerSec = bitrateBps / 8
+                    let limits: [NSNumber] = [NSNumber(value: bytesPerSec), NSNumber(value: 1.0)]
+                    VTSessionSetProperty(session, key: kVTCompressionPropertyKey_DataRateLimits, value: limits as CFArray)
+                    if #available(iOS 16.0, *) {
+                        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ConstantBitRate, value: bitrateBps as CFNumber)
+                    }
+                }
+            }
             forceNextKeyFrame = true
             return
         }
         stopLocked()
 
-        let width = OmniCamProtocolConstants.lockedWidth
-        let height = OmniCamProtocolConstants.lockedHeight
-        let fps = OmniCamProtocolConstants.lockedFps
-        let bitrateBps = OmniCamProtocolConstants.lockedBitrateBps
-        let gopSec = OmniCamProtocolConstants.lockedGopSec
+        currentWidth = width
+        currentHeight = height
+        currentFps = fps
+        currentBitrateBps = bitrateBps
+        currentGopSec = gopSec
 
         var sessionOut: VTCompressionSession?
 

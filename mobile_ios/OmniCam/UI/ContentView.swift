@@ -134,13 +134,13 @@ public struct ContentView: View {
 
             // Live FPS / Bitrate / Latency Telemetry Pill
             HStack(spacing: 10) {
-                Text("1080p60")
+                Text("\(viewModel.selectedResolution.shortLabel)\(viewModel.selectedFps)")
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.cyan)
 
                 Text(String(format: "%.1f fps", viewModel.actualFps))
                     .font(.caption.monospacedDigit().weight(.bold))
-                    .foregroundColor(viewModel.actualFps >= 55 ? .green : .white)
+                    .foregroundColor(viewModel.actualFps >= Double(viewModel.selectedFps) * 0.9 ? .green : .white)
 
                 Text(String(format: "%.1f Mbps", viewModel.actualBitrateMbps))
                     .font(.caption.monospacedDigit().weight(.bold))
@@ -501,9 +501,59 @@ private struct ServerSettingsSheet: View {
     @ObservedObject var viewModel: OmniCamViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var draftResolution: VideoResolutionPreset
+    @State private var draftFps: Int
+    @State private var draftBitrateMbps: Double
+
+    init(viewModel: OmniCamViewModel) {
+        self.viewModel = viewModel
+        _draftResolution = State(initialValue: viewModel.selectedResolution)
+        _draftFps = State(initialValue: viewModel.selectedFps)
+        _draftBitrateMbps = State(initialValue: viewModel.selectedBitrateMbps)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                Section("Video Quality (Synced With PC Hub)") {
+                    Picker("Resolution", selection: $draftResolution) {
+                        ForEach(VideoResolutionPreset.allCases) { preset in
+                            Text(preset.displayName).tag(preset)
+                        }
+                    }
+
+                    Picker("Frame Rate", selection: $draftFps) {
+                        Text("30 fps").tag(30)
+                        Text("60 fps").tag(60)
+                    }
+                    .pickerStyle(.segmented)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Bitrate (CBR)")
+                            Spacer()
+                            Text("\(Int(draftBitrateMbps)) Mbps")
+                                .font(.subheadline.monospacedDigit().weight(.bold))
+                                .foregroundColor(.cyan)
+                        }
+                        Slider(value: $draftBitrateMbps, in: 5...50, step: 1)
+                            .tint(.cyan)
+                        Text("แนะนำ: 720p30 = 8 Mbps • 1080p60 = 18 Mbps • 4K = 28–35 Mbps")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Button("Apply Video Settings Now") {
+                        viewModel.applyVideoSettings(
+                            resolution: draftResolution,
+                            fps: draftFps,
+                            bitrateMbps: draftBitrateMbps,
+                            syncToHub: true
+                        )
+                    }
+                    .fontWeight(.semibold)
+                }
+
                 Section("Python Server (OmniCam PC Hub)") {
                     HStack {
                         Text("Server IP")
@@ -560,25 +610,37 @@ private struct ServerSettingsSheet: View {
                     }
                 }
 
-                Section("Locked Broadcast Video Spec") {
-                    LabeledContent("Resolution & FPS", value: "1920 × 1080 @ 60 fps")
-                    LabeledContent("Encoder & Bitrate", value: "H.264 HW CBR • 18 Mbps")
-                    LabeledContent("Low-Latency Mode", value: "RealTime • 0 B-Frames • 1s IDR")
+                Section("Low-Latency Engine") {
+                    LabeledContent("Encoder Mode", value: "H.264 HW CBR • 0 B-Frames • 1s IDR")
                     LabeledContent("Wire Protocol", value: "OMNI-RAW Annex-B (TCP_NODELAY)")
                 }
             }
-            .navigationTitle("OmniCam Server Setup")
+            .onChange(of: draftResolution) { newRes in
+                // Suggest a clean default bitrate when switching presets (user can still adjust slider freely)
+                switch newRes {
+                case .p720: draftBitrateMbps = (draftFps >= 60) ? 12.0 : 8.0
+                case .p1080: draftBitrateMbps = (draftFps >= 60) ? 18.0 : 12.0
+                case .p1440: draftBitrateMbps = (draftFps >= 60) ? 24.0 : 18.0
+                case .p4k: draftBitrateMbps = (draftFps >= 60) ? 35.0 : 25.0
+                }
+            }
+            .navigationTitle("OmniCam Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(viewModel.isStreaming ? "Reconnect" : "Start Stream") {
-                        if viewModel.isStreaming {
-                            viewModel.stopStreaming()
+                    Button(viewModel.isStreaming ? "Save & Apply" : "Save & Start") {
+                        viewModel.applyVideoSettings(
+                            resolution: draftResolution,
+                            fps: draftFps,
+                            bitrateMbps: draftBitrateMbps,
+                            syncToHub: true
+                        )
+                        if !viewModel.isStreaming {
+                            viewModel.startStreaming()
                         }
-                        viewModel.startStreaming()
                         dismiss()
                     }
                     .fontWeight(.bold)

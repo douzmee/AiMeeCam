@@ -47,12 +47,14 @@ class VideoEncoder(
         private const val MIME_H264 = MediaFormat.MIMETYPE_VIDEO_AVC
         private const val MIME_HEVC = MediaFormat.MIMETYPE_VIDEO_HEVC
 
-        // Hard-locked broadcast production spec (1080p @ 60fps, H.264 HW CBR 18 Mbps, 1s GOP)
-        const val HARD_LOCK_BROADCAST_SPEC = true
-        const val LOCKED_WIDTH = 1920
-        const val LOCKED_HEIGHT = 1080
-        const val LOCKED_FPS = 60
-        const val LOCKED_BITRATE_BPS = 18_000_000
+        // Default universal safe broadcast spec (720p @ 30fps, H.264 HW CBR 8 Mbps, 1s GOP).
+        // Hard-lock is disabled so users can select 720p/1080p/1440p/4K, 30/60/120fps, and 5-50 Mbps freely
+        // while keeping the OMNI-RAW 0-B-frame low-latency engine intact!
+        const val HARD_LOCK_BROADCAST_SPEC = false
+        const val LOCKED_WIDTH = 1280
+        const val LOCKED_HEIGHT = 720
+        const val LOCKED_FPS = 30
+        const val LOCKED_BITRATE_BPS = 8_000_000
         const val LOCKED_GOP_SEC = 1
         const val LOCKED_CODEC = "h264"
     }
@@ -86,16 +88,16 @@ class VideoEncoder(
     private var currentCodecName: String = "h264"
 
     @Volatile
-    private var currentWidth: Int = 1920
+    private var currentWidth: Int = 1280
 
     @Volatile
-    private var currentHeight: Int = 1080
+    private var currentHeight: Int = 720
 
     @Volatile
-    private var currentFps: Int = 120
+    private var currentFps: Int = 30
 
     @Volatile
-    private var currentBitrateBps: Int = 20_000_000
+    private var currentBitrateBps: Int = 8_000_000
 
     @Volatile
     private var currentGopSec: Int = 1

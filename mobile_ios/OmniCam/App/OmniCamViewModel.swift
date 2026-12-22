@@ -19,6 +19,15 @@ public final class OmniCamViewModel: ObservableObject {
     @Published public var preferredSlot: Int {
         didSet { UserDefaults.standard.set(preferredSlot, forKey: Self.keyPreferredSlot) }
     }
+    @Published public var selectedResolution: VideoResolutionPreset {
+        didSet { UserDefaults.standard.set(selectedResolution.rawValue, forKey: Self.keyResolution) }
+    }
+    @Published public var selectedFps: Int {
+        didSet { UserDefaults.standard.set(selectedFps, forKey: Self.keyFps) }
+    }
+    @Published public var selectedBitrateMbps: Double {
+        didSet { UserDefaults.standard.set(selectedBitrateMbps, forKey: Self.keyBitrateMbps) }
+    }
 
     // MARK: - Live Pipeline & UI State
 
@@ -28,7 +37,7 @@ public final class OmniCamViewModel: ObservableObject {
     @Published public private(set) var isHubConnected: Bool = false
     @Published public private(set) var isMediaConnected: Bool = false
     @Published public private(set) var assignedSlotId: Int?
-    @Published public private(set) var statusText: String = "Ready (1080p60 • 18 Mbps)"
+    @Published public private(set) var statusText: String = "Ready (720p30 • 8 Mbps)"
     @Published public private(set) var bannerMessage: String = ""
 
     // Telemetry HUD
@@ -75,6 +84,9 @@ public final class OmniCamViewModel: ObservableObject {
     private static let keyServerIP = "omnicam_ios_server_ip"
     private static let keyServerPort = "omnicam_ios_server_port"
     private static let keyPreferredSlot = "omnicam_ios_preferred_slot"
+    private static let keyResolution = "omnicam_ios_resolution"
+    private static let keyFps = "omnicam_ios_fps"
+    private static let keyBitrateMbps = "omnicam_ios_bitrate_mbps"
 
     public init() {
         let defaults = UserDefaults.standard
@@ -82,6 +94,28 @@ public final class OmniCamViewModel: ObservableObject {
         self.serverPortText = defaults.string(forKey: Self.keyServerPort) ?? "\(OmniCamProtocolConstants.defaultControlPort)"
         let savedSlot = defaults.integer(forKey: Self.keyPreferredSlot)
         self.preferredSlot = (1...4).contains(savedSlot) ? savedSlot : 1
+
+        let savedRes = defaults.string(forKey: Self.keyResolution) ?? OmniCamProtocolConstants.defaultResolution
+        let resPreset = VideoResolutionPreset.from(savedRes)
+        self.selectedResolution = resPreset
+
+        let savedFps = defaults.integer(forKey: Self.keyFps)
+        let validFps = (savedFps == 30 || savedFps == 60) ? savedFps : OmniCamProtocolConstants.defaultFps
+        self.selectedFps = validFps
+
+        let savedBitrate = defaults.double(forKey: Self.keyBitrateMbps)
+        let validBitrate = (savedBitrate >= 5.0 && savedBitrate <= 50.0) ? savedBitrate : OmniCamProtocolConstants.defaultBitrateMbps
+        self.selectedBitrateMbps = validBitrate
+
+        self.currentStreamConfig = StreamConfigPayload(
+            resolution: resPreset.rawValue,
+            fps: validFps,
+            codec: OmniCamProtocolConstants.defaultCodec,
+            bitrateMbps: validBitrate,
+            transport: "tcp",
+            keyframeIntervalSec: OmniCamProtocolConstants.defaultGopSec
+        )
+        self.statusText = "Ready (\(resPreset.shortLabel)\(validFps) • \(Int(validBitrate)) Mbps)"
 
         self.hubClient = HubControlClient(
             deviceName: UIDevice.current.name,
@@ -141,7 +175,13 @@ public final class OmniCamViewModel: ObservableObject {
         case .authorized:
             cameraPermissionGranted = true
             cameraPermissionDenied = false
-            cameraManager.startSession(initialOrientation: lockedVideoOrientation)
+            let dims = selectedResolution.dimensions
+            cameraManager.startSession(
+                initialOrientation: lockedVideoOrientation,
+                width: dims.width,
+                height: dims.height,
+                fps: selectedFps
+            )
 
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
@@ -150,7 +190,13 @@ public final class OmniCamViewModel: ObservableObject {
                     self.cameraPermissionGranted = granted
                     self.cameraPermissionDenied = !granted
                     if granted {
-                        self.cameraManager.startSession(initialOrientation: self.lockedVideoOrientation)
+                        let dims = self.selectedResolution.dimensions
+                        self.cameraManager.startSession(
+                            initialOrientation: self.lockedVideoOrientation,
+                            width: dims.width,
+                            height: dims.height,
+                            fps: self.selectedFps
+                        )
                     }
                 }
             }
@@ -185,15 +231,90 @@ public final class OmniCamViewModel: ObservableObject {
         standbyActive = false
         UIApplication.shared.isIdleTimerDisabled = true
 
-        // 1. Start hard-locked 1080p60 18Mbps VideoToolbox H.264 encoder
-        videoEncoder.start()
+        // 1. Start VideoToolbox H.264 encoder with the currently selected Resolution / FPS / Bitrate
+        let dims = selectedResolution.dimensions
+        currentStreamConfig = StreamConfigPayload(
+            resolution: selectedResolution.rawValue,
+            fps: selectedFps,
+            codec: OmniCamProtocolConstants.defaultCodec,
+            bitrateMbps: selectedBitrateMbps,
+            transport: "tcp",
+            keyframeIntervalSec: OmniCamProtocolConstants.defaultGopSec
+        )
+        videoEncoder.start(
+            width: dims.width,
+            height: dims.height,
+            fps: selectedFps,
+            bitrateMbps: selectedBitrateMbps,
+            gopSec: OmniCamProtocolConstants.defaultGopSec
+        )
         cameraManager.setStandby(false)
-        cameraManager.startSession(initialOrientation: lockedVideoOrientation)
+        cameraManager.startSession(
+            initialOrientation: lockedVideoOrientation,
+            width: dims.width,
+            height: dims.height,
+            fps: selectedFps
+        )
 
         // 2. Connect Control WebSocket (/ws/device) -> registers CAM 1-4 in PC Hub & Desktop Launcher
         //    Once `hub_welcome` arrives, we automatically connect OMNI-RAW TCP to port 910{assignedSlot}.
         hubClient.connect(host: host, port: port, preferredSlot: preferredSlot)
         statusText = "Connecting to \(host):\(port)..."
+    }
+
+    /// Applies Resolution / FPS / Bitrate changes live (from either iPhone Settings or PC Hub Web Dashboard)
+    /// without dropping WebSocket or OMNI-RAW TCP socket, and optionally syncs back to PC Hub.
+    public func applyVideoSettings(
+        resolution: VideoResolutionPreset,
+        fps: Int,
+        bitrateMbps: Double,
+        syncToHub: Bool
+    ) {
+        let clampedFps = (fps >= 50) ? 60 : 30
+        let clampedBitrate = max(5.0, min(50.0, (bitrateMbps * 2.0).rounded() / 2.0))
+
+        let resOrFpsChanged = (selectedResolution != resolution) || (selectedFps != clampedFps)
+        let bitrateChanged = abs(selectedBitrateMbps - clampedBitrate) >= 0.1
+
+        selectedResolution = resolution
+        selectedFps = clampedFps
+        selectedBitrateMbps = clampedBitrate
+
+        currentStreamConfig = StreamConfigPayload(
+            resolution: resolution.rawValue,
+            fps: clampedFps,
+            codec: OmniCamProtocolConstants.defaultCodec,
+            bitrateMbps: clampedBitrate,
+            transport: currentStreamConfig.transport,
+            keyframeIntervalSec: OmniCamProtocolConstants.defaultGopSec
+        )
+
+        let dims = resolution.dimensions
+        if resOrFpsChanged {
+            cameraManager.updateStreamFormat(width: dims.width, height: dims.height, fps: clampedFps)
+            if isStreaming && !standbyActive {
+                streamTransport.flushQueue()
+                videoEncoder.start(
+                    width: dims.width,
+                    height: dims.height,
+                    fps: clampedFps,
+                    bitrateMbps: clampedBitrate,
+                    gopSec: OmniCamProtocolConstants.defaultGopSec
+                )
+            }
+        } else if bitrateChanged && isStreaming && !standbyActive {
+            videoEncoder.updateBitrate(bitrateMbps: clampedBitrate)
+        }
+
+        if !isStreaming {
+            statusText = "Ready (\(resolution.shortLabel)\(clampedFps) • \(Int(clampedBitrate)) Mbps)"
+        } else if isMediaConnected, let slot = assignedSlotId {
+            statusText = "CAM \(slot) • LIVE \(resolution.shortLabel)\(clampedFps)"
+        }
+
+        if syncToHub {
+            syncLocalCameraStateToHub()
+        }
     }
 
     public func stopStreaming() {
@@ -299,7 +420,14 @@ public final class OmniCamViewModel: ObservableObject {
         } else {
             cameraManager.setStandby(false)
             if isStreaming {
-                videoEncoder.start()
+                let dims = selectedResolution.dimensions
+                videoEncoder.start(
+                    width: dims.width,
+                    height: dims.height,
+                    fps: selectedFps,
+                    bitrateMbps: selectedBitrateMbps,
+                    gopSec: OmniCamProtocolConstants.defaultGopSec
+                )
                 connectMediaSocketForCurrentSlot()
             }
         }
@@ -377,7 +505,7 @@ public final class OmniCamViewModel: ObservableObject {
             self.isMediaConnected = connected
             if self.isStreaming && !self.standbyActive {
                 if connected, let slot = self.assignedSlotId {
-                    self.statusText = "CAM \(slot) • LIVE 1080p60"
+                    self.statusText = "CAM \(slot) • LIVE \(self.selectedResolution.shortLabel)\(self.selectedFps)"
                 } else if self.isHubConnected {
                     self.statusText = message
                 }
@@ -496,14 +624,15 @@ extension OmniCamViewModel: HubControlClientDelegate {
         self.assignedSlotId = welcome.assigned_slot_id
         self.tallyState = welcome.tally
 
-        // Keep hard-locked 1080p60 18Mbps H.264 broadcast spec (matching Android)
+        // Preserve this iPhone's local saved resolution/FPS/bitrate on initial connect so an older
+        // PC Hub default profile never forces 4K onto an older phone. Sync our active spec back to PC Hub!
         self.currentStreamConfig = StreamConfigPayload(
-            resolution: "1920x1080",
-            fps: OmniCamProtocolConstants.lockedFps,
-            codec: OmniCamProtocolConstants.lockedCodec,
-            bitrateMbps: OmniCamProtocolConstants.lockedBitrateMbps,
-            transport: "tcp",
-            keyframeIntervalSec: OmniCamProtocolConstants.lockedGopSec
+            resolution: self.selectedResolution.rawValue,
+            fps: self.selectedFps,
+            codec: OmniCamProtocolConstants.defaultCodec,
+            bitrateMbps: self.selectedBitrateMbps,
+            transport: welcome.initial_config.stream.transport,
+            keyframeIntervalSec: OmniCamProtocolConstants.defaultGopSec
         )
 
         self.setStandbyMode(welcome.initial_config.power.standby_sleep)
@@ -558,7 +687,15 @@ extension OmniCamViewModel: HubControlClientDelegate {
     }
 
     public func hubClient(_ client: HubControlClient, didReceiveStreamConfig config: StreamConfigPayload, messageId: String) {
-        // Maintain hard-locked 1080p @ 60fps 18 Mbps CBR H.264 spec identically to Android
+        // Bidirectional sync: apply Resolution / FPS / Bitrate changed from PC Hub Web Dashboard live!
+        let preset = VideoResolutionPreset.from(config.resolution)
+        let targetFps = (config.fps >= 50) ? 60 : 30
+        self.applyVideoSettings(
+            resolution: preset,
+            fps: targetFps,
+            bitrateMbps: config.bitrate_mbps,
+            syncToHub: false
+        )
         client.sendCommandAck(ackId: messageId, status: "ok")
     }
 

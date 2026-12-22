@@ -42,6 +42,9 @@ public final class CameraCaptureManager: NSObject {
     private var currentDevice: AVCaptureDevice?
     private var activeLensOption: CameraLensOption?
     private var lockedVideoOrientation: AVCaptureVideoOrientation = .landscapeRight
+    private var targetWidth: Int32 = OmniCamProtocolConstants.defaultWidth
+    private var targetHeight: Int32 = OmniCamProtocolConstants.defaultHeight
+    private var targetFps: Int = OmniCamProtocolConstants.defaultFps
 
     private var desiredEV: Float = 0.0
     private var desiredAELock: Bool = false
@@ -142,8 +145,8 @@ public final class CameraCaptureManager: NSObject {
         return DeviceCapabilities(
             lenses: backLensLabels.isEmpty ? ["1x"] : backLensLabels,
             codecs: ["h264"],
-            maxResolution: "1920x1080",
-            maxFps: OmniCamProtocolConstants.lockedFps,
+            maxResolution: "3840x2160",
+            maxFps: 60,
             supportsManualExposure: true,
             supportsManualFocus: true,
             supportsManualWb: true,
@@ -158,18 +161,48 @@ public final class CameraCaptureManager: NSObject {
 
     // MARK: - Session Lifecycle
 
-    public func startSession(initialOrientation: AVCaptureVideoOrientation = .landscapeRight) {
+    public func startSession(
+        initialOrientation: AVCaptureVideoOrientation = .landscapeRight,
+        width: Int32 = OmniCamProtocolConstants.defaultWidth,
+        height: Int32 = OmniCamProtocolConstants.defaultHeight,
+        fps: Int = OmniCamProtocolConstants.defaultFps
+    ) {
         sessionQueue.async { [weak self] in
             guard let self else { return }
             self.lockedVideoOrientation = Self.clampToLandscape(initialOrientation)
+            self.targetWidth = width
+            self.targetHeight = height
+            self.targetFps = max(15, min(60, fps))
 
             if !self.isConfigured {
                 self.configureSessionLocked()
+            } else if let device = self.currentDevice {
+                self.session.beginConfiguration()
+                self.lockDeviceFormatLocked(device)
+                self.applyOutputConnectionSettingsLocked()
+                self.session.commitConfiguration()
             }
 
             if !self.isStandby && !self.session.isRunning {
                 self.session.startRunning()
             }
+        }
+    }
+
+    /// Updates capture resolution and frame rate live without dropping the capture session or network connection.
+    public func updateStreamFormat(width: Int32, height: Int32, fps: Int) {
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.targetWidth = width
+            self.targetHeight = height
+            self.targetFps = max(15, min(60, fps))
+            guard self.isConfigured, let device = self.currentDevice else { return }
+
+            self.session.beginConfiguration()
+            self.lockDeviceFormatLocked(device)
+            self.applyOutputConnectionSettingsLocked()
+            self.session.commitConfiguration()
+            self.applyExposureStateLocked(device)
         }
     }
 
@@ -253,8 +286,8 @@ public final class CameraCaptureManager: NSObject {
                     return
                 }
 
-                // Re-lock 1080p @ 60fps & Landscape orientation on the newly bound camera
-                self.lockDeviceFormat1080p60Locked(device)
+                // Re-lock active target resolution & FPS + Landscape orientation on the newly bound camera
+                self.lockDeviceFormatLocked(device)
                 self.applyOutputConnectionSettingsLocked()
                 self.session.commitConfiguration()
 
@@ -454,7 +487,7 @@ public final class CameraCaptureManager: NSObject {
         }
 
         if let device = currentDevice {
-            lockDeviceFormat1080p60Locked(device)
+            lockDeviceFormatLocked(device)
         }
         applyOutputConnectionSettingsLocked()
         session.commitConfiguration()
@@ -466,28 +499,57 @@ public final class CameraCaptureManager: NSObject {
         isConfigured = true
     }
 
-    /// Hard-locks the active AVCaptureDevice to exact 1920x1080 @ 60fps and disables low-light boost & HDR.
-    private func lockDeviceFormat1080p60Locked(_ device: AVCaptureDevice) {
-        let targetWidth = OmniCamProtocolConstants.lockedWidth
-        let targetHeight = OmniCamProtocolConstants.lockedHeight
-        let targetFps = Double(OmniCamProtocolConstants.lockedFps)
+    /// Locks the active AVCaptureDevice to the user-selected resolution & FPS (with graceful fallback for lenses
+    /// that don't support e.g. 4K60) while keeping Low-Light Boost OFF and Auto-HDR OFF for rock-solid cadence.
+    private func lockDeviceFormatLocked(_ device: AVCaptureDevice) {
+        let reqW = targetWidth
+        let reqH = targetHeight
+        let reqFps = Double(targetFps)
 
         let formats = device.formats
 
-        // Score candidate formats: exact 1920x1080 + supports 60fps + 8-bit SDR NV12 (420v / 420f)
+        // Score candidate formats:
+        // 1. Exact resolution match (or closest >= target, or largest available if lens caps below target)
+        // 2. Supports requested FPS
+        // 3. Prefers 8-bit SDR NV12 (420v / 420f) for zero-copy VideoToolbox H.264 encoding
         func score(_ format: AVCaptureDevice.Format) -> Int {
             let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            guard dims.width == targetWidth && dims.height == targetHeight else { return -1 }
+            guard dims.width >= 640 && dims.height >= 360 else { return -1 }
 
-            let supports60 = format.videoSupportedFrameRateRanges.contains {
-                $0.minFrameRate <= targetFps && $0.maxFrameRate >= targetFps
+            let supportsFps = format.videoSupportedFrameRateRanges.contains {
+                $0.minFrameRate <= reqFps && $0.maxFrameRate >= reqFps
             }
+            let maxRate = format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0.0
             let subType = CMFormatDescriptionGetMediaSubType(format.formatDescription)
-            var s = 100
-            if supports60 { s += 1000 }
+
+            var s = 0
+            if dims.width == reqW && dims.height == reqH {
+                s += 5000
+            } else if dims.width >= reqW && dims.height >= reqH {
+                // Prefer closest larger 16:9 format if exact size isn't exposed by this sensor (e.g. 1440p -> 4K or 1080p)
+                let diff = abs(Int(dims.width - reqW)) + abs(Int(dims.height - reqH))
+                s += max(1000, 3500 - diff)
+            } else {
+                // Sensor max is smaller than requested (e.g. front camera requested 4K -> fall back cleanly to 1080p)
+                let diff = abs(Int(reqW - dims.width)) + abs(Int(reqH - dims.height))
+                s += max(100, 2500 - diff)
+            }
+
+            if supportsFps {
+                s += 1500
+            } else {
+                s += Int(min(maxRate, reqFps) * 10.0)
+            }
+
+            // Prefer 16:9 aspect ratio formats
+            let aspect = Double(dims.width) / Double(max(dims.height, 1))
+            if abs(aspect - (16.0 / 9.0)) < 0.05 {
+                s += 300
+            }
+
             if subType == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange { s += 200 }
             else if subType == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange { s += 150 }
-            if !format.isVideoHDRSupported { s += 20 } // Prefer native SDR format when equal
+            if !format.isVideoHDRSupported { s += 20 }
             return s
         }
 
@@ -503,20 +565,20 @@ public final class CameraCaptureManager: NSObject {
             if let bestFormat {
                 device.activeFormat = bestFormat
 
-                // Lock exact 60 fps (1/60s min & max frame duration) if supported by this format
-                let supports60 = bestFormat.videoSupportedFrameRateRanges.contains {
-                    $0.minFrameRate <= targetFps && $0.maxFrameRate >= targetFps
+                let supportsReqFps = bestFormat.videoSupportedFrameRateRanges.contains {
+                    $0.minFrameRate <= reqFps && $0.maxFrameRate >= reqFps
                 }
-                if supports60 {
-                    let duration60 = CMTime(value: 1, timescale: CMTimeScale(OmniCamProtocolConstants.lockedFps))
-                    device.activeVideoMinFrameDuration = duration60
-                    device.activeVideoMaxFrameDuration = duration60
+                if supportsReqFps {
+                    let duration = CMTime(value: 1, timescale: CMTimeScale(targetFps))
+                    device.activeVideoMinFrameDuration = duration
+                    device.activeVideoMaxFrameDuration = duration
                 } else if let highestRange = bestFormat.videoSupportedFrameRateRanges.max(by: { $0.maxFrameRate < $1.maxFrameRate }) {
                     device.activeVideoMinFrameDuration = highestRange.minFrameDuration
                     device.activeVideoMaxFrameDuration = highestRange.minFrameDuration
+                    let dims = CMVideoFormatDescriptionGetDimensions(bestFormat.formatDescription)
                     emitWarning(
                         OmniErrorCodes.unsupportedResolution,
-                        "Lens supports max \(Int(highestRange.maxFrameRate))fps at 1080p; locked to \(Int(highestRange.maxFrameRate))fps."
+                        "Lens supports max \(dims.width)x\(dims.height)@\(Int(highestRange.maxFrameRate))fps; adjusted automatically."
                     )
                 }
             }
@@ -526,7 +588,7 @@ public final class CameraCaptureManager: NSObject {
                 device.automaticallyEnablesLowLightBoostWhenAvailable = false
             }
 
-            // Disable automatic Video HDR to maintain rock-solid 60fps & standard Rec.709 H.264 colors
+            // Disable automatic Video HDR to maintain rock-solid cadence & standard Rec.709 H.264 colors
             if device.activeFormat.isVideoHDRSupported {
                 device.automaticallyAdjustsVideoHDREnabled = false
                 if device.isVideoHDREnabled {
@@ -539,7 +601,7 @@ public final class CameraCaptureManager: NSObject {
                 device.focusMode = .continuousAutoFocus
             }
         } catch {
-            emitWarning(OmniErrorCodes.unsupportedResolution, "Failed to lock 1080p@60fps format: \(error.localizedDescription)")
+            emitWarning(OmniErrorCodes.unsupportedResolution, "Failed to lock \(reqW)x\(reqH)@\(targetFps)fps format: \(error.localizedDescription)")
         }
     }
 
