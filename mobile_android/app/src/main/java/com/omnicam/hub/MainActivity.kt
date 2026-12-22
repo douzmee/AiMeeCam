@@ -3,6 +3,7 @@ package com.omnicam.hub
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -170,8 +171,9 @@ class MainActivity : AppCompatActivity(), HubControlListener {
             )
         )
         currentCameraControl = currentCameraControl.copy(
-            orientation = "landscape_16_9"
+            orientation = resolveEffectiveOrientation(localSettings.orientationMode)
         )
+        applyActivityOrientationLock(localSettings.orientationMode)
 
         initSubsystems()
         setupUiControls()
@@ -636,10 +638,34 @@ class MainActivity : AppCompatActivity(), HubControlListener {
     }
 
     /**
-     * Orientation hard-locked to Landscape (16:9) so tripod movement never rotates UI or distorts stream scale.
+     * Resolves active stream orientation from user preference ("auto" | "portrait_9_16" | "landscape_16_9").
      */
-    private fun resolveEffectiveOrientation(@Suppress("UNUSED_PARAMETER") mode: String): String {
-        return "landscape_16_9"
+    private fun resolveEffectiveOrientation(mode: String): String {
+        return when (mode) {
+            "portrait_9_16" -> "portrait_9_16"
+            "landscape_16_9" -> "landscape_16_9"
+            else -> {
+                val deg = currentDisplayRotationDegrees()
+                if (deg == 0 || deg == 180) "portrait_9_16" else "landscape_16_9"
+            }
+        }
+    }
+
+    /**
+     * Applies Android Activity screen orientation policy so:
+     * - "landscape_16_9": supports BOTH Landscape Left & Landscape Right (180° tripod flip!)
+     * - "portrait_9_16": locks to Portrait 9:16 (supports normal & upside-down portrait)
+     * - "auto": rotates freely between Portrait 9:16 and Landscape 16:9
+     */
+    private fun applyActivityOrientationLock(mode: String) {
+        val target = when (mode) {
+            "portrait_9_16" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            "auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        if (requestedOrientation != target) {
+            requestedOrientation = target
+        }
     }
 
     private fun enforceBroadcastHardLock(cfg: StreamConfigPayload): StreamConfigPayload {
@@ -659,11 +685,22 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         )
     }
 
-    private fun syncDisplayRotation(@Suppress("UNUSED_PARAMETER") reconfigureIfAuto: Boolean) {
+    private fun syncDisplayRotation(reconfigureIfAuto: Boolean) {
         val deg = currentDisplayRotationDegrees()
         lastDisplayRotationDeg = deg
         glPipeline.updateDisplayRotation(deg)
         cameraController.updateDisplayRotation(deg)
+
+        if (reconfigureIfAuto && localSettings.orientationMode == "auto" && pipelineStarted && !standbyActive) {
+            val nextOrient = resolveEffectiveOrientation("auto")
+            if (nextOrient != currentCameraControl.orientation) {
+                currentCameraControl = currentCameraControl.copy(orientation = nextOrient)
+                reconfigureVideoAndCamera(currentStreamConfig, currentCameraControl, forceRestartEncoder = true)
+                if (wsClient.isConnected()) {
+                    wsClient.sendClientSettingsSync(currentStreamConfig, currentCameraControl)
+                }
+            }
+        }
     }
 
     private fun rebuildLensButtons() {
@@ -821,11 +858,11 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         if (standbyActive) return
 
         val lockedStream = enforceBroadcastHardLock(streamCfg)
-        val lockedCam = camCtrl.copy(orientation = "landscape_16_9")
+        val effectiveOrient = if (camCtrl.orientation == "portrait_9_16") "portrait_9_16" else "landscape_16_9"
+        val lockedCam = camCtrl.copy(orientation = effectiveOrient)
         val (baseW, baseH) = lockedStream.parsedSize()
-        val effectiveOrient = "landscape_16_9"
-        val encW = maxOf(baseW, baseH)
-        val encH = minOf(baseW, baseH)
+        val encW = if (effectiveOrient == "portrait_9_16") minOf(baseW, baseH) else maxOf(baseW, baseH)
+        val encH = if (effectiveOrient == "portrait_9_16") maxOf(baseW, baseH) else minOf(baseW, baseH)
 
         // For 30fps and 60fps, always route through GlVideoPipeline -> VideoEncoder so
         // seamless Back <-> Ultrawide <-> Front camera switching NEVER interrupts VideoEncoder or TCP socket!
@@ -1037,6 +1074,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         val prev = localSettings
         localSettings = next
         settingsStore.save(next)
+        applyActivityOrientationLock(next.orientationMode)
 
         val resolvedOrient = resolveEffectiveOrientation(next.orientationMode)
         val prevStream = currentStreamConfig
@@ -1183,7 +1221,9 @@ class MainActivity : AppCompatActivity(), HubControlListener {
                 bitrateMbps = localSettings.bitrateMbps
             )
         )
-        currentCameraControl = welcome.initialConfig.camera.copy(orientation = "landscape_16_9")
+        currentCameraControl = welcome.initialConfig.camera.copy(
+            orientation = resolveEffectiveOrientation(localSettings.orientationMode)
+        )
         currentAudioConfig = welcome.initialConfig.audio
 
         runOnUiThread {
@@ -1240,20 +1280,31 @@ class MainActivity : AppCompatActivity(), HubControlListener {
 
     override fun onCameraControl(control: CameraControlPayload, msgId: String) {
         val prev = currentCameraControl
-        val lockedControl = control.copy(orientation = "landscape_16_9")
+        val nextOrient = if (control.orientation == "portrait_9_16") "portrait_9_16" else "landscape_16_9"
+        val lockedControl = control.copy(orientation = nextOrient)
         currentCameraControl = lockedControl
 
         val facingChanged = prev.facing != lockedControl.facing
+        val orientChanged = prev.orientation != lockedControl.orientation
 
         runOnUiThread {
-            glPipeline.updateTransform(
-                orientation = "landscape_16_9",
-                rotateDegrees = lockedControl.rotate,
-                flipH = lockedControl.flipH,
-                flipV = lockedControl.flipV
-            )
-            // Seamless camera/lens/EV/AE/focus control: NEVER tear down VideoEncoder or socket!
-            cameraController.applyCameraControl(lockedControl)
+            if (orientChanged) {
+                localSettings = localSettings.copy(orientationMode = nextOrient)
+                settingsStore.save(localSettings)
+                applyActivityOrientationLock(nextOrient)
+                if (!standbyActive) {
+                    reconfigureVideoAndCamera(currentStreamConfig, lockedControl, forceRestartEncoder = true)
+                }
+            } else {
+                glPipeline.updateTransform(
+                    orientation = nextOrient,
+                    rotateDegrees = lockedControl.rotate,
+                    flipH = lockedControl.flipH,
+                    flipV = lockedControl.flipV
+                )
+                // Seamless camera/lens/EV/AE/focus control: NEVER tear down VideoEncoder or socket!
+                cameraController.applyCameraControl(lockedControl)
+            }
 
             if (facingChanged || prev.lens != lockedControl.lens) {
                 updateCameraFacingButton()

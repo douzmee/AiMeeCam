@@ -21,11 +21,11 @@ DEFAULT_ANDROID_APK_PATH: Path = (
     BASE_DIR / "mobile_android" / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
 )
 ANDROID_GRADLE_FILE: Path = BASE_DIR / "mobile_android" / "app" / "build.gradle.kts"
-HUB_VERSION: str = "1.2.1"
+HUB_VERSION: str = "1.3.1"
 DEFAULT_APP_CHANGELOG: str = (
-    "Iriun-grade Ultra-Low-Latency Direct Raw H.264 protocol (OMNI zero-container, zero-FFmpeg-pipe, "
-    "in-process PyAV SLICE 0-frame-delay decoder -> direct zero-copy Spout2 RGBA), hard-locked 1080p60 "
-    "18Mbps H.264 Baseline/CBR, Landscape lock, seamless camera switch, and live EV + AE Lock."
+    "v1.3.1: Unlocked selectable Resolution (720p/1080p/1440p/4K), FPS (30/60/120), Bitrate (5-50 Mbps), "
+    "full 2-way Web Dashboard sync, sensorLandscape/Portrait/Auto rotation support on Android, "
+    "iOS 15.0+ companion parity, and 4-camera anti-hiccup optimizations."
 )
 
 # Ensure profiles & updates directories exist
