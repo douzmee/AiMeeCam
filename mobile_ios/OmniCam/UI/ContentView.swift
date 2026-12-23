@@ -127,8 +127,8 @@ public struct ContentView: View {
     }
 
     private var topStatusBar: some View {
-        HStack(spacing: 10) {
-            // Tally + Connection Status Pill
+        HStack(spacing: 8) {
+            // Tally + Connection Status Pill (always pinned left)
             HStack(spacing: 6) {
                 Circle()
                     .fill(statusDotColor)
@@ -141,63 +141,66 @@ public struct ContentView: View {
             .padding(.vertical, 6)
             .background(tallyBadgeBackground, in: Capsule())
 
-            // Slot & Server IP Indicator
-            Button {
-                showSettingsSheet = true
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "network")
-                        .font(.caption.weight(.semibold))
-                    Text(serverSummaryText)
-                        .font(.caption.monospacedDigit().weight(.semibold))
+            // Horizontally scrollable middle pills so Portrait (375pt) never clips Settings/Stealth buttons
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    // Slot & Server IP Indicator
+                    Button {
+                        showSettingsSheet = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "network")
+                                .font(.caption.weight(.semibold))
+                            Text(serverSummaryText)
+                                .font(.caption.monospacedDigit().weight(.semibold))
+                        }
+                        .foregroundColor(.white.opacity(0.92))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color(red: 0.08, green: 0.11, blue: 0.17).opacity(0.85), in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    }
+
+                    // Live FPS / Bitrate / Latency Telemetry Pill
+                    HStack(spacing: 10) {
+                        Text("\(viewModel.selectedResolution.shortLabel)\(viewModel.selectedFps)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(.cyan)
+
+                        Text(String(format: "%.1f fps", viewModel.actualFps))
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .foregroundColor(viewModel.actualFps >= Double(viewModel.selectedFps) * 0.9 ? .green : .white)
+
+                        Text(String(format: "%.1f Mbps", viewModel.actualBitrateMbps))
+                            .font(.caption.monospacedDigit().weight(.bold))
+                            .foregroundColor(.blue.opacity(0.95))
+
+                        if viewModel.isHubConnected {
+                            Text("\(viewModel.latencyMs)ms")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundColor(.gray)
+                        }
+
+                        Divider()
+                            .frame(height: 12)
+                            .background(Color.white.opacity(0.25))
+
+                        Text("BAT \(viewModel.batteryPct)%\(viewModel.isCharging ? "+" : "")")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundColor(viewModel.batteryPct <= 20 ? .red : .white.opacity(0.8))
+
+                        Text(String(format: "%.0f°C", viewModel.thermalC))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundColor(viewModel.thermalC >= 42.0 ? .red : .white.opacity(0.75))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color(red: 0.07, green: 0.09, blue: 0.14).opacity(0.86), in: Capsule())
+                    .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
                 }
-                .foregroundColor(.white.opacity(0.92))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(red: 0.08, green: 0.11, blue: 0.17).opacity(0.85), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
             }
 
-            Spacer()
-
-            // Live FPS / Bitrate / Latency Telemetry Pill
-            HStack(spacing: 10) {
-                Text("\(viewModel.selectedResolution.shortLabel)\(viewModel.selectedFps)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(.cyan)
-
-                Text(String(format: "%.1f fps", viewModel.actualFps))
-                    .font(.caption.monospacedDigit().weight(.bold))
-                    .foregroundColor(viewModel.actualFps >= Double(viewModel.selectedFps) * 0.9 ? .green : .white)
-
-                Text(String(format: "%.1f Mbps", viewModel.actualBitrateMbps))
-                    .font(.caption.monospacedDigit().weight(.bold))
-                    .foregroundColor(.blue.opacity(0.95))
-
-                if viewModel.isHubConnected {
-                    Text("\(viewModel.latencyMs)ms")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundColor(.gray)
-                }
-
-                Divider()
-                    .frame(height: 12)
-                    .background(Color.white.opacity(0.25))
-
-                Text("BAT \(viewModel.batteryPct)%\(viewModel.isCharging ? "+" : "")")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(viewModel.batteryPct <= 20 ? .red : .white.opacity(0.8))
-
-                Text(String(format: "%.0f°C", viewModel.thermalC))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundColor(viewModel.thermalC >= 42.0 ? .red : .white.opacity(0.75))
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color(red: 0.07, green: 0.09, blue: 0.14).opacity(0.86), in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
-
-            // Stealth Mode Button
+            // Stealth Mode Button (always pinned right)
             Button {
                 viewModel.setStealthMode(true)
             } label: {
@@ -209,7 +212,7 @@ public struct ContentView: View {
                     .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
             }
 
-            // Settings Button
+            // Settings Button (always pinned right)
             Button {
                 showSettingsSheet = true
             } label: {
@@ -303,12 +306,22 @@ public struct ContentView: View {
                 .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
 
-            // Manual Focus Slider Panel (Visible when MF is toggled on)
+            // Manual Focus Slider Panel (1-tap MACRO / INF buttons + continuous slider)
             if viewModel.manualFocusEnabled {
-                HStack(spacing: 10) {
-                    Text("MACRO")
-                        .font(.caption2.weight(.bold))
-                        .foregroundColor(.white.opacity(0.7))
+                HStack(spacing: 8) {
+                    Button {
+                        viewModel.updateManualFocusDistance(0.0)
+                    } label: {
+                        Text("MACRO")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(viewModel.manualFocusDistance <= 0.05 ? .black : .white.opacity(0.85))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                viewModel.manualFocusDistance <= 0.05 ? Color.cyan : Color.white.opacity(0.14),
+                                in: Capsule()
+                            )
+                    }
 
                     Slider(
                         value: Binding(
@@ -318,14 +331,23 @@ public struct ContentView: View {
                         in: 0.0...1.0
                     )
                     .tint(.cyan)
-                    .frame(maxWidth: 260)
+                    .frame(maxWidth: 220)
 
-                    Text(String(format: "INF (%.2f)", viewModel.manualFocusDistance))
-                        .font(.caption.monospacedDigit().weight(.bold))
-                        .foregroundColor(.cyan)
-                        .frame(width: 70, alignment: .trailing)
+                    Button {
+                        viewModel.updateManualFocusDistance(1.0)
+                    } label: {
+                        Text(String(format: "INF %.2f", viewModel.manualFocusDistance))
+                            .font(.caption2.monospacedDigit().weight(.bold))
+                            .foregroundColor(viewModel.manualFocusDistance >= 0.95 ? .black : .cyan)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(
+                                viewModel.manualFocusDistance >= 0.95 ? Color.cyan : Color.white.opacity(0.12),
+                                in: Capsule()
+                            )
+                    }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .padding(.vertical, 7)
                 .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
@@ -335,15 +357,16 @@ public struct ContentView: View {
             HStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        // Seamless Lens Switcher (0.5x / 1x / Tele / Front)
+                        // Seamless Lens Switcher (0.5x / 1x / Tele / Front; tapping active lens resets zoom to 1.0x)
                         HStack(spacing: 4) {
                             ForEach(viewModel.availableLenses) { lens in
                                 let selected = (viewModel.activeLens?.id == lens.id)
+                                let showLiveZoom = selected && viewModel.currentZoom > 1.05
                                 Button {
                                     viewModel.selectLens(lens)
                                 } label: {
-                                    Text(lens.label)
-                                        .font(.caption.weight(.bold))
+                                    Text(showLiveZoom ? String(format: "%.1fx", viewModel.currentZoom) : lens.label)
+                                        .font(.caption.monospacedDigit().weight(.bold))
                                         .foregroundColor(selected ? .black : .white.opacity(0.9))
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 7)
@@ -711,12 +734,14 @@ private struct ServerSettingsSheet: View {
     @State private var draftResolution: VideoResolutionPreset
     @State private var draftFps: Int
     @State private var draftBitrateMbps: Double
+    @State private var draftOrientationMode: OutputOrientationMode
 
     init(viewModel: OmniCamViewModel) {
         self.viewModel = viewModel
         _draftResolution = State(initialValue: viewModel.selectedResolution)
         _draftFps = State(initialValue: viewModel.selectedFps)
         _draftBitrateMbps = State(initialValue: viewModel.selectedBitrateMbps)
+        _draftOrientationMode = State(initialValue: viewModel.orientationMode)
     }
 
     var body: some View {
@@ -732,6 +757,13 @@ private struct ServerSettingsSheet: View {
                     Picker("Frame Rate", selection: $draftFps) {
                         Text("30 fps").tag(30)
                         Text("60 fps").tag(60)
+                    }
+                    .pickerStyle(.segmented)
+
+                    Picker("Output Orientation", selection: $draftOrientationMode) {
+                        ForEach(OutputOrientationMode.allCases) { mode in
+                            Text(mode.shortLabel).tag(mode)
+                        }
                     }
                     .pickerStyle(.segmented)
 
@@ -751,6 +783,7 @@ private struct ServerSettingsSheet: View {
                     }
 
                     Button {
+                        viewModel.applyOrientationMode(draftOrientationMode, syncToHub: true)
                         viewModel.applyVideoSettings(
                             resolution: draftResolution,
                             fps: draftFps,
@@ -853,6 +886,7 @@ private struct ServerSettingsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
+                        viewModel.applyOrientationMode(draftOrientationMode, syncToHub: true)
                         viewModel.applyVideoSettings(
                             resolution: draftResolution,
                             fps: draftFps,

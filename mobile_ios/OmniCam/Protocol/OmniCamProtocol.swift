@@ -62,6 +62,26 @@ public enum VideoResolutionPreset: String, CaseIterable, Identifiable {
     }
 }
 
+public enum OutputOrientationMode: String, CaseIterable, Identifiable {
+    case auto      = "auto"
+    case landscape = "landscape_16_9"
+    case portrait  = "portrait_9_16"
+
+    public var id: String { rawValue }
+
+    public var shortLabel: String {
+        switch self {
+        case .auto: return "Auto"
+        case .landscape: return "16:9"
+        case .portrait: return "9:16"
+        }
+    }
+
+    public static func from(_ raw: String) -> OutputOrientationMode {
+        return OutputOrientationMode(rawValue: raw.lowercased()) ?? .landscape
+    }
+}
+
 public enum OmniMessageTypes {
     public static let deviceHello = "device_hello"
     public static let hubWelcome = "hub_welcome"

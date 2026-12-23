@@ -152,7 +152,21 @@ public final class H264HardwareEncoder {
         let duration = CMSampleBufferGetDuration(sampleBuffer)
 
         encoderQueue.async { [weak self] in
-            guard let self, self.running, let session = self.compressionSession else { return }
+            guard let self, self.running else { return }
+
+            let pbW = Int32(CVPixelBufferGetWidth(pixelBuffer))
+            let pbH = Int32(CVPixelBufferGetHeight(pixelBuffer))
+            if (pbH > pbW) != (self.currentHeight > self.currentWidth) {
+                self.startLocked(
+                    width: self.currentHeight,
+                    height: self.currentWidth,
+                    fps: self.currentFps,
+                    bitrateBps: self.currentBitrateBps,
+                    gopSec: self.currentGopSec
+                )
+            }
+
+            guard let session = self.compressionSession else { return }
 
             var frameProperties: CFDictionary?
             if self.forceNextKeyFrame {

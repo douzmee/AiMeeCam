@@ -28,6 +28,9 @@ public final class OmniCamViewModel: ObservableObject {
     @Published public var selectedBitrateMbps: Double {
         didSet { UserDefaults.standard.set(selectedBitrateMbps, forKey: Self.keyBitrateMbps) }
     }
+    @Published public var orientationMode: OutputOrientationMode {
+        didSet { UserDefaults.standard.set(orientationMode.rawValue, forKey: Self.keyOrientationMode) }
+    }
 
     // MARK: - Live Pipeline & UI State
 
@@ -101,6 +104,7 @@ public final class OmniCamViewModel: ObservableObject {
     private static let keyResolution = "omnicam_ios_resolution"
     private static let keyFps = "omnicam_ios_fps"
     private static let keyBitrateMbps = "omnicam_ios_bitrate_mbps"
+    private static let keyOrientationMode = "omnicam_ios_orientation_mode"
 
     public init() {
         let defaults = UserDefaults.standard
@@ -120,6 +124,13 @@ public final class OmniCamViewModel: ObservableObject {
         let savedBitrate = defaults.double(forKey: Self.keyBitrateMbps)
         let validBitrate = (savedBitrate >= 5.0 && savedBitrate <= 50.0) ? savedBitrate : OmniCamProtocolConstants.defaultBitrateMbps
         self.selectedBitrateMbps = validBitrate
+
+        let savedOrient = defaults.string(forKey: Self.keyOrientationMode) ?? OutputOrientationMode.landscape.rawValue
+        let orientMode = OutputOrientationMode.from(savedOrient)
+        self.orientationMode = orientMode
+        self.lockedVideoOrientation = (orientMode == .portrait) ? .portrait : .landscapeRight
+        self.currentCameraControl.orientation = (orientMode == .portrait) ? "portrait_9_16" : "landscape_16_9"
+        OmniCamAppDelegate.applyOrientationPolicy(orientMode)
 
         self.currentStreamConfig = StreamConfigPayload(
             resolution: resPreset.rawValue,
@@ -167,19 +178,81 @@ public final class OmniCamViewModel: ObservableObject {
         }
     }
 
-    public func syncInterfaceOrientation() {
+    private var isPortraitVideo: Bool {
+        lockedVideoOrientation == .portrait || lockedVideoOrientation == .portraitUpsideDown
+    }
+
+    private func activeEncodeDimensions(for preset: VideoResolutionPreset? = nil) -> (width: Int32, height: Int32) {
+        let dims = (preset ?? selectedResolution).dimensions
+        if isPortraitVideo {
+            return (min(dims.width, dims.height), max(dims.width, dims.height))
+        }
+        return (max(dims.width, dims.height), min(dims.width, dims.height))
+    }
+
+    public func applyOrientationMode(_ mode: OutputOrientationMode, syncToHub: Bool) {
+        orientationMode = mode
+        OmniCamAppDelegate.applyOrientationPolicy(mode)
+        syncInterfaceOrientation(syncToHub: syncToHub)
+    }
+
+    public func syncInterfaceOrientation(syncToHub: Bool = true) {
         let interfaceOrient: UIInterfaceOrientation? = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first?.interfaceOrientation
 
-        let nextVideoOrient: AVCaptureVideoOrientation = (interfaceOrient == .landscapeLeft)
-            ? .landscapeLeft
-            : .landscapeRight
+        let nextVideoOrient: AVCaptureVideoOrientation
+        switch orientationMode {
+        case .landscape:
+            nextVideoOrient = (interfaceOrient == .landscapeLeft) ? .landscapeLeft : .landscapeRight
+        case .portrait:
+            nextVideoOrient = (interfaceOrient == .portraitUpsideDown) ? .portraitUpsideDown : .portrait
+        case .auto:
+            switch interfaceOrient {
+            case .portrait:
+                nextVideoOrient = .portrait
+            case .portraitUpsideDown:
+                nextVideoOrient = .portraitUpsideDown
+            case .landscapeLeft:
+                nextVideoOrient = .landscapeLeft
+            case .landscapeRight:
+                nextVideoOrient = .landscapeRight
+            default:
+                switch UIDevice.current.orientation {
+                case .portrait: nextVideoOrient = .portrait
+                case .landscapeLeft: nextVideoOrient = .landscapeRight
+                case .landscapeRight: nextVideoOrient = .landscapeLeft
+                default: nextVideoOrient = lockedVideoOrientation
+                }
+            }
+        }
 
+        let wasPortrait = isPortraitVideo
         if lockedVideoOrientation != nextVideoOrient {
             lockedVideoOrientation = nextVideoOrient
         }
-        cameraManager.updateLandscapeOrientation(nextVideoOrient)
+        cameraManager.updateVideoOrientation(nextVideoOrient)
+
+        let nowPortrait = isPortraitVideo
+        let targetProtocolOrient = nowPortrait ? "portrait_9_16" : "landscape_16_9"
+        let orientChanged = (currentCameraControl.orientation != targetProtocolOrient)
+        currentCameraControl.orientation = targetProtocolOrient
+
+        if wasPortrait != nowPortrait && isStreaming && !standbyActive {
+            let encDims = activeEncodeDimensions()
+            streamTransport.flushQueue()
+            videoEncoder.start(
+                width: encDims.width,
+                height: encDims.height,
+                fps: selectedFps,
+                bitrateMbps: selectedBitrateMbps,
+                gopSec: OmniCamProtocolConstants.defaultGopSec
+            )
+        }
+
+        if syncToHub && orientChanged {
+            syncLocalCameraStateToHub()
+        }
     }
 
     // MARK: - Camera Permissions
@@ -245,8 +318,9 @@ public final class OmniCamViewModel: ObservableObject {
         standbyActive = false
         UIApplication.shared.isIdleTimerDisabled = true
 
-        // 1. Start VideoToolbox H.264 encoder with the currently selected Resolution / FPS / Bitrate
-        let dims = selectedResolution.dimensions
+        // 1. Start VideoToolbox H.264 encoder with the currently selected Resolution / FPS / Bitrate & Orientation
+        let sensorDims = selectedResolution.dimensions
+        let encDims = activeEncodeDimensions()
         currentStreamConfig = StreamConfigPayload(
             resolution: selectedResolution.rawValue,
             fps: selectedFps,
@@ -256,8 +330,8 @@ public final class OmniCamViewModel: ObservableObject {
             keyframeIntervalSec: OmniCamProtocolConstants.defaultGopSec
         )
         videoEncoder.start(
-            width: dims.width,
-            height: dims.height,
+            width: encDims.width,
+            height: encDims.height,
             fps: selectedFps,
             bitrateMbps: selectedBitrateMbps,
             gopSec: OmniCamProtocolConstants.defaultGopSec
@@ -265,8 +339,8 @@ public final class OmniCamViewModel: ObservableObject {
         cameraManager.setStandby(false)
         cameraManager.startSession(
             initialOrientation: lockedVideoOrientation,
-            width: dims.width,
-            height: dims.height,
+            width: sensorDims.width,
+            height: sensorDims.height,
             fps: selectedFps
         )
 
@@ -303,14 +377,15 @@ public final class OmniCamViewModel: ObservableObject {
             keyframeIntervalSec: OmniCamProtocolConstants.defaultGopSec
         )
 
-        let dims = resolution.dimensions
+        let sensorDims = resolution.dimensions
+        let encDims = activeEncodeDimensions(for: resolution)
         if resOrFpsChanged {
-            cameraManager.updateStreamFormat(width: dims.width, height: dims.height, fps: clampedFps)
+            cameraManager.updateStreamFormat(width: sensorDims.width, height: sensorDims.height, fps: clampedFps)
             if isStreaming && !standbyActive {
                 streamTransport.flushQueue()
                 videoEncoder.start(
-                    width: dims.width,
-                    height: dims.height,
+                    width: encDims.width,
+                    height: encDims.height,
                     fps: clampedFps,
                     bitrateMbps: clampedBitrate,
                     gopSec: OmniCamProtocolConstants.defaultGopSec
@@ -356,11 +431,23 @@ public final class OmniCamViewModel: ObservableObject {
     // MARK: - Seamless Camera Switch (Never Interrupts VideoToolbox or NWConnection)
 
     public func selectLens(_ option: CameraLensOption) {
+        let wasSameLens = (activeLens?.id == option.id)
         activeLens = option
         currentCameraControl.facing = option.facing
         currentCameraControl.lens = option.protocolLens
         currentCameraControl.zoom_ratio = option.zoomRatio
+        currentZoom = 1.0
         cameraManager.switchLens(to: option)
+        if wasSameLens {
+            // Brief visual confirmation when tapping 1x resets digital zoom back to 1.0x
+            showZoomBadge = true
+            let work = DispatchWorkItem { [weak self] in
+                self?.showZoomBadge = false
+            }
+            hideZoomBadgeWorkItem?.cancel()
+            hideZoomBadgeWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
+        }
         syncLocalCameraStateToHub()
     }
 
@@ -530,10 +617,10 @@ public final class OmniCamViewModel: ObservableObject {
         } else {
             cameraManager.setStandby(false)
             if isStreaming {
-                let dims = selectedResolution.dimensions
+                let encDims = activeEncodeDimensions()
                 videoEncoder.start(
-                    width: dims.width,
-                    height: dims.height,
+                    width: encDims.width,
+                    height: encDims.height,
                     fps: selectedFps,
                     bitrateMbps: selectedBitrateMbps,
                     gopSec: OmniCamProtocolConstants.defaultGopSec
@@ -779,15 +866,18 @@ extension OmniCamViewModel: HubControlClientDelegate {
     }
 
     public func hubClient(_ client: HubControlClient, didReceiveCameraControl control: CameraControlPayload, messageId: String) {
-        var locked = control
-        locked.orientation = "landscape_16_9"
-        self.currentCameraControl = locked
-        self.awbLocked = locked.locks.awb_lock
-        self.afLocked = locked.locks.af_lock
-        self.manualFocusEnabled = (locked.focus.mode == "manual")
-        self.manualFocusDistance = Float(max(0.0, min(1.0, locked.focus.distance)))
-        self.isMirrored = locked.flip_h
-        self.cameraManager.applyRemoteCameraControl(locked)
+        let nextOrientMode: OutputOrientationMode = (control.orientation == "portrait_9_16") ? .portrait : .landscape
+        let orientChanged = (control.orientation != self.currentCameraControl.orientation)
+        self.currentCameraControl = control
+        self.awbLocked = control.locks.awb_lock
+        self.afLocked = control.locks.af_lock
+        self.manualFocusEnabled = (control.focus.mode == "manual")
+        self.manualFocusDistance = Float(max(0.0, min(1.0, control.focus.distance)))
+        self.isMirrored = control.flip_h
+        if orientChanged {
+            self.applyOrientationMode(nextOrientMode, syncToHub: false)
+        }
+        self.cameraManager.applyRemoteCameraControl(control)
         client.sendCommandAck(ackId: messageId, status: "ok")
     }
 

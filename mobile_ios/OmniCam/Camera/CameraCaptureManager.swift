@@ -181,7 +181,7 @@ public final class CameraCaptureManager: NSObject {
     ) {
         sessionQueue.async { [weak self] in
             guard let self else { return }
-            self.lockedVideoOrientation = Self.clampToLandscape(initialOrientation)
+            self.lockedVideoOrientation = initialOrientation
             self.targetWidth = width
             self.targetHeight = height
             self.targetFps = max(15, min(60, fps))
@@ -246,13 +246,12 @@ public final class CameraCaptureManager: NSObject {
         }
     }
 
-    /// Updates locked landscape side (only `.landscapeRight` or `.landscapeLeft` accepted).
-    public func updateLandscapeOrientation(_ orientation: AVCaptureVideoOrientation) {
-        let clamped = Self.clampToLandscape(orientation)
+    /// Updates active video output orientation (supports Portrait 9:16 and Landscape 16:9 Left/Right).
+    public func updateVideoOrientation(_ orientation: AVCaptureVideoOrientation) {
         sessionQueue.async { [weak self] in
             guard let self else { return }
-            guard self.lockedVideoOrientation != clamped else { return }
-            self.lockedVideoOrientation = clamped
+            guard self.lockedVideoOrientation != orientation else { return }
+            self.lockedVideoOrientation = orientation
             self.applyOutputConnectionSettingsLocked()
         }
     }
@@ -271,6 +270,19 @@ public final class CameraCaptureManager: NSObject {
 
             if self.currentDevice?.uniqueID == device.uniqueID {
                 self.activeLensOption = option
+                // Tapping the currently active lens (e.g. 1x after pinch-zooming) resets zoom smoothly back to 1.0x
+                self.desiredZoomFactor = 1.0
+                do {
+                    try device.lockForConfiguration()
+                    defer { device.unlockForConfiguration() }
+                    device.videoZoomFactor = 1.0
+                } catch {
+                    // Best effort
+                }
+                let maxZ = self.maxUsableZoomLocked(device)
+                DispatchQueue.main.async { [weak self] in
+                    self?.onZoomUpdated?(1.0, maxZ)
+                }
                 self.notifyExposureBoundsLocked()
                 return
             }
