@@ -121,6 +121,9 @@ class Camera2Controller(
     private var smoothZoomRatio: Float = 1.0f
 
     @Volatile
+    private var torchEnabled: Boolean = false
+
+    @Volatile
     private var lastObservedFocusDistanceDiopters: Float = 0f
 
     @Volatile
@@ -242,6 +245,38 @@ class Camera2Controller(
                 applyRepeatingRequestOnHandler()
             }
         }
+    }
+
+    /** Toggles hardware AWB Lock (CONTROL_AWB_LOCK) live to prevent auto color-temperature drift. */
+    fun setAwbLock(locked: Boolean) {
+        cameraControl = cameraControl.copy(
+            locks = cameraControl.locks.copy(awbLock = locked)
+        )
+        if (!isStandby) {
+            cameraHandler?.post {
+                applyRepeatingRequestOnHandler()
+            }
+        }
+    }
+
+    /** Returns true when the active camera lens has a hardware LED flash / torch unit. */
+    fun isFlashAvailable(): Boolean {
+        val lens = activeLens ?: lensCatalog.getBestLens(cameraControl.facing, cameraControl.lens)
+        return lens?.supportsFlash == true
+    }
+
+    fun isTorchEnabled(): Boolean = torchEnabled && isFlashAvailable()
+
+    /** Toggles hardware LED Torch (FLASH_MODE_TORCH) live without interrupting the video stream. */
+    fun setTorch(enabled: Boolean): Boolean {
+        val next = enabled && isFlashAvailable()
+        torchEnabled = next
+        if (!isStandby) {
+            cameraHandler?.post {
+                applyRepeatingRequestOnHandler()
+            }
+        }
+        return next
     }
 
     /**
@@ -374,6 +409,9 @@ class Camera2Controller(
 
         val cameraChanged = activeLens?.cameraId != targetLens.cameraId
         activeLens = targetLens
+        if (!targetLens.supportsFlash) {
+            torchEnabled = false
+        }
 
         // Sync smoothZoomRatio when either zoom_ratio changed explicitly (Dashboard slider)
         // or the user switched lens presets (e.g., 0.5x / 1x / 2x / 3x / 5x).
@@ -902,6 +940,16 @@ class Camera2Controller(
 
         // 6. EIS (Video Stabilization — disabled automatically in 120fps High-Speed to prevent HAL FPS capping)
         applyEisToBuilder(builder, lens, forceOff = isHighSpeedActive)
+
+        // 7. LED Torch / Flash (applied seamlessly on lenses with hardware flash)
+        if (lens.supportsFlash) {
+            builder.set(
+                CaptureRequest.FLASH_MODE,
+                if (torchEnabled) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF
+            )
+        } else {
+            torchEnabled = false
+        }
 
         updateFocusStatus(focusMode = effectiveFocusModeLabel)
         return builder

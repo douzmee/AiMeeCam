@@ -39,7 +39,8 @@ data class LensDescriptor(
     val standardFpsRanges: List<Range<Int>> = emptyList(),
     val mtkHfpsResolutions: List<Triple<Int, Int, Int>> = emptyList(),
     val zoomRatioRange: Range<Float>? = null,
-    val maxDigitalZoom: Float = 1.0f
+    val maxDigitalZoom: Float = 1.0f,
+    val supportsFlash: Boolean = false
 ) {
     fun supports1080p120(): Boolean {
         return findHighSpeedConfig(1920, 1080, 120) != null
@@ -278,6 +279,7 @@ class LensCatalog(private val cameraManager: CameraManager) {
         }
         val maxDigitalZoom = chars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1.0f
         val compStep = chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)?.toFloat() ?: 0.333f
+        val supportsFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
 
         return LensDescriptor(
             label = "1x",
@@ -302,7 +304,8 @@ class LensCatalog(private val cameraManager: CameraManager) {
             standardFpsRanges = stdFps,
             mtkHfpsResolutions = mtkHfps,
             zoomRatioRange = zoomRange,
-            maxDigitalZoom = maxDigitalZoom
+            maxDigitalZoom = maxDigitalZoom,
+            supportsFlash = supportsFlash
         )
     }
 

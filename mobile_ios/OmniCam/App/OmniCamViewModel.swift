@@ -61,6 +61,17 @@ public final class OmniCamViewModel: ObservableObject {
     @Published public private(set) var minEV: Float = -3.0
     @Published public private(set) var maxEV: Float = 3.0
     @Published public private(set) var aeLocked: Bool = false
+    @Published public private(set) var awbLocked: Bool = false
+    @Published public private(set) var afLocked: Bool = false
+    @Published public private(set) var manualFocusEnabled: Bool = false
+    @Published public var manualFocusDistance: Float = 0.5
+    @Published public private(set) var currentZoom: CGFloat = 1.0
+    @Published public private(set) var maxZoom: CGFloat = 5.0
+    @Published public private(set) var showZoomBadge: Bool = false
+    @Published public private(set) var torchSupported: Bool = false
+    @Published public private(set) var torchEnabled: Bool = false
+    @Published public private(set) var isMirrored: Bool = false
+    @Published public private(set) var gridMode: Int = 0 // 0=OFF, 1=3x3, 2=3x3 + 9:16 Safe Zone
     @Published public private(set) var lockedVideoOrientation: AVCaptureVideoOrientation = .landscapeRight
     @Published public private(set) var focusReticlePoint: CGPoint?
 
@@ -80,6 +91,9 @@ public final class OmniCamViewModel: ObservableObject {
     private var currentStreamConfig = StreamConfigPayload()
     private var currentCameraControl = CameraControlPayload()
     private var isInitialized = false
+    private var pinchBaseZoom: CGFloat = 1.0
+    private var lastZoomSyncTime: TimeInterval = 0
+    private var hideZoomBadgeWorkItem: DispatchWorkItem?
 
     private static let keyServerIP = "omnicam_ios_server_ip"
     private static let keyServerPort = "omnicam_ios_server_port"
@@ -382,6 +396,102 @@ public final class OmniCamViewModel: ObservableObject {
         syncLocalCameraStateToHub()
     }
 
+    public func toggleAWBLock() {
+        let next = !awbLocked
+        awbLocked = next
+        currentCameraControl.locks.awb_lock = next
+        cameraManager.setAWBLock(next)
+        syncLocalCameraStateToHub()
+    }
+
+    public func toggleAFLock() {
+        let next = !afLocked
+        afLocked = next
+        if next {
+            manualFocusEnabled = false
+            currentCameraControl.focus.mode = "auto"
+        }
+        currentCameraControl.locks.af_lock = next
+        cameraManager.setAFLock(next)
+        syncLocalCameraStateToHub()
+    }
+
+    public func toggleManualFocus() {
+        let next = !manualFocusEnabled
+        manualFocusEnabled = next
+        if next {
+            afLocked = false
+            currentCameraControl.locks.af_lock = false
+        }
+        currentCameraControl.focus.mode = next ? "manual" : "auto"
+        currentCameraControl.focus.distance = Double(manualFocusDistance)
+        cameraManager.setManualFocus(enabled: next, lensPosition: manualFocusDistance)
+        syncLocalCameraStateToHub()
+    }
+
+    public func updateManualFocusDistance(_ distance: Float) {
+        let clamped = max(0.0, min(1.0, distance))
+        manualFocusDistance = clamped
+        manualFocusEnabled = true
+        afLocked = false
+        currentCameraControl.focus.mode = "manual"
+        currentCameraControl.focus.distance = Double(clamped)
+        currentCameraControl.locks.af_lock = false
+        cameraManager.setManualFocus(enabled: true, lensPosition: clamped)
+    }
+
+    public func toggleTorch() {
+        guard torchSupported else { return }
+        cameraManager.setTorch(!torchEnabled)
+    }
+
+    public func toggleMirror() {
+        let next = !isMirrored
+        isMirrored = next
+        currentCameraControl.flip_h = next
+        cameraManager.setMirror(next)
+        syncLocalCameraStateToHub()
+    }
+
+    public func cycleGridMode() {
+        gridMode = (gridMode + 1) % 3
+    }
+
+    // MARK: - Smooth Two-Finger Pinch-to-Zoom
+
+    public func handlePinchZoomBegan() {
+        guard !stealthActive && !standbyActive else { return }
+        pinchBaseZoom = currentZoom
+        hideZoomBadgeWorkItem?.cancel()
+        showZoomBadge = true
+    }
+
+    public func handlePinchZoomChanged(scale: CGFloat) {
+        guard !stealthActive && !standbyActive else { return }
+        let target = max(1.0, min(maxZoom, pinchBaseZoom * scale))
+        currentZoom = target
+        currentCameraControl.zoom_ratio = Double(target)
+        cameraManager.setZoomFactor(target)
+        hideZoomBadgeWorkItem?.cancel()
+        showZoomBadge = true
+
+        let now = ProcessInfo.processInfo.systemUptime
+        if (now - lastZoomSyncTime) >= 0.12 && isHubConnected {
+            lastZoomSyncTime = now
+            syncLocalCameraStateToHub()
+        }
+    }
+
+    public func handlePinchZoomEnded() {
+        let work = DispatchWorkItem { [weak self] in
+            self?.showZoomBadge = false
+        }
+        hideZoomBadgeWorkItem?.cancel()
+        hideZoomBadgeWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1, execute: work)
+        syncLocalCameraStateToHub()
+    }
+
     public func handleTapToFocus(normalizedPoint: CGPoint) {
         guard !stealthActive && !standbyActive else { return }
         focusReticlePoint = normalizedPoint
@@ -474,6 +584,18 @@ public final class OmniCamViewModel: ObservableObject {
             self.maxEV = bounds.maxEV
             self.currentEV = bounds.currentEV
             self.aeLocked = bounds.aeLocked
+        }
+
+        cameraManager.onZoomUpdated = { [weak self] zoom, maxZ in
+            guard let self else { return }
+            self.currentZoom = zoom
+            self.maxZoom = maxZ
+        }
+
+        cameraManager.onTorchUpdated = { [weak self] supported, enabled in
+            guard let self else { return }
+            self.torchSupported = supported
+            self.torchEnabled = enabled
         }
 
         cameraManager.onWarning = { [weak self] code, message in
@@ -660,6 +782,11 @@ extension OmniCamViewModel: HubControlClientDelegate {
         var locked = control
         locked.orientation = "landscape_16_9"
         self.currentCameraControl = locked
+        self.awbLocked = locked.locks.awb_lock
+        self.afLocked = locked.locks.af_lock
+        self.manualFocusEnabled = (locked.focus.mode == "manual")
+        self.manualFocusDistance = Float(max(0.0, min(1.0, locked.focus.distance)))
+        self.isMirrored = locked.flip_h
         self.cameraManager.applyRemoteCameraControl(locked)
         client.sendCommandAck(ackId: messageId, status: "ok")
     }

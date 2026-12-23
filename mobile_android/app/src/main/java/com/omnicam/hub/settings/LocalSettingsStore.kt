@@ -16,7 +16,8 @@ data class LocalCameraSettings(
     val codec: String = "h264",                 // "h264" | "hevc"
     val hubIp: String = "",                     // Optional manual LAN IP override
     val hubPort: Int = 8765,                    // PC Hub HTTP/WS port (default 8765)
-    val connectionMode: String = "auto"         // "auto" | "usb" | "wifi"
+    val connectionMode: String = "auto",        // "auto" | "usb" | "wifi"
+    val preferredSlotId: Int = 0                // 0 = Auto, 1..4 = CAM 1..4
 )
 
 class LocalSettingsStore(context: Context) {
@@ -31,6 +32,7 @@ class LocalSettingsStore(context: Context) {
         private const val KEY_HUB_IP = "hub_ip"
         private const val KEY_HUB_PORT = "hub_port"
         private const val KEY_CONN_MODE = "connection_mode"
+        private const val KEY_PREFERRED_SLOT = "preferred_slot_id"
     }
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -51,7 +53,8 @@ class LocalSettingsStore(context: Context) {
             codec = prefs.getString(KEY_CODEC, "h264") ?: "h264",
             hubIp = cleanHost,
             hubPort = cleanPort,
-            connectionMode = prefs.getString(KEY_CONN_MODE, "auto") ?: "auto"
+            connectionMode = prefs.getString(KEY_CONN_MODE, "auto") ?: "auto",
+            preferredSlotId = prefs.getInt(KEY_PREFERRED_SLOT, 0).coerceIn(0, 4)
         )
         if (cleanHost != rawIp || cleanPort != storedPort) {
             save(loaded)
@@ -72,6 +75,7 @@ class LocalSettingsStore(context: Context) {
             .putString(KEY_HUB_IP, cleanHost)
             .putInt(KEY_HUB_PORT, cleanPort)
             .putString(KEY_CONN_MODE, settings.connectionMode)
+            .putInt(KEY_PREFERRED_SLOT, settings.preferredSlotId.coerceIn(0, 4))
             .apply()
     }
 }

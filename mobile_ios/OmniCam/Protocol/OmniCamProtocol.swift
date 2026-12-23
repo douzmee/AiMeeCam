@@ -8,7 +8,7 @@ public enum OmniCamProtocolConstants {
     public static let defaultControlPort: Int = 8765
     public static let tcpIngestBasePort: Int = 9100 // CAM 1..4 -> TCP 9101..9104
     public static let mdnsServiceType = "_omnicam._tcp"
-    public static let appVersion = "1.3.1"
+    public static let appVersion = "1.4.0"
 
     // Safe universal defaults (720p @ 30fps, 8 Mbps CBR H.264) for maximum compatibility across all devices.
     // Users can freely switch up to 1080p/1440p/4K and 60fps from either the phone or PC Hub Web Dashboard.

@@ -1,6 +1,6 @@
 @echo off
 setlocal enabledelayedexpansion
-title Build OmniCam Hub Studio v1.3.1 Installer (Standalone)
+title Build OmniCam Hub Studio v1.4.0 Installer (Standalone)
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
@@ -17,14 +17,14 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [2/4] Bundling latest Android v1.3.1 APK for built-in LAN OTA updates ...
+echo [2/4] Bundling latest Android v1.4.0 APK for built-in LAN OTA updates ...
 if not exist "dist\OmniCamHubStudio\updates" mkdir "dist\OmniCamHubStudio\updates"
 if exist "mobile_android\app\build\outputs\apk\debug\app-debug.apk" (
-    copy /Y "mobile_android\app\build\outputs\apk\debug\app-debug.apk" "dist\OmniCamHubStudio\updates\omnicam-v1.3.1-b6.apk" >nul
+    copy /Y "mobile_android\app\build\outputs\apk\debug\app-debug.apk" "dist\OmniCamHubStudio\updates\omnicam-v1.4.0-b7.apk" >nul
 )
 
 echo [3/4] Creating Portable ZIP archive ...
-powershell -NoProfile -Command "if (Test-Path 'dist\OmniCam_Hub_Studio_v1.3.1_Portable.zip') { Remove-Item 'dist\OmniCam_Hub_Studio_v1.3.1_Portable.zip' -Force }; Compress-Archive -Path 'dist\OmniCamHubStudio' -DestinationPath 'dist\OmniCam_Hub_Studio_v1.3.1_Portable.zip'"
+powershell -NoProfile -Command "if (Test-Path 'dist\OmniCam_Hub_Studio_v1.4.0_Portable.zip') { Remove-Item 'dist\OmniCam_Hub_Studio_v1.4.0_Portable.zip' -Force }; Compress-Archive -Path 'dist\OmniCamHubStudio' -DestinationPath 'dist\OmniCam_Hub_Studio_v1.4.0_Portable.zip'"
 
 echo [4/4] Compiling Windows Setup Installer via Inno Setup 6 ...
 set "ISCC="
@@ -46,11 +46,11 @@ if defined ISCC (
     echo.
     echo ====================================================================
     echo   SUCCESS! Installers ready in dist\:
-    echo     1. dist\OmniCam_Hub_Studio_v1.3.1_Setup.exe     (Windows Installer)
-    echo     2. dist\OmniCam_Hub_Studio_v1.3.1_Portable.zip  (No-Install Portable)
+    echo     1. dist\OmniCam_Hub_Studio_v1.4.0_Setup.exe     (Windows Installer)
+    echo     2. dist\OmniCam_Hub_Studio_v1.4.0_Portable.zip  (No-Install Portable)
     echo ====================================================================
 ) else (
-    echo [WARN] Inno Setup 6 (ISCC.exe) not found. Portable ZIP created at dist\OmniCam_Hub_Studio_v1.3.1_Portable.zip
+    echo [WARN] Inno Setup 6 (ISCC.exe) not found. Portable ZIP created at dist\OmniCam_Hub_Studio_v1.4.0_Portable.zip
 )
 pause
 endlocal

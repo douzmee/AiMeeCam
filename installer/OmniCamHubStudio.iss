@@ -1,8 +1,8 @@
-; OmniCam Hub Studio v1.3.1 — Windows Standalone Setup Installer (Inno Setup 6)
+; OmniCam Hub Studio v1.4.0 — Windows Standalone Setup Installer (Inno Setup 6)
 ; Zero Python / Zero external dependencies required on target PC or Notebook!
 
 #define MyAppName "OmniCam Hub Studio"
-#define MyAppVersion "1.3.1"
+#define MyAppVersion "1.4.0"
 #define MyAppPublisher "OmniCam Studio"
 #define MyAppExeName "OmniCamHubStudio.exe"
 

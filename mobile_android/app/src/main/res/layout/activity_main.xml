@@ -336,6 +336,17 @@
                     android:textSize="11sp" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAwbLock"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="AWB"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAfLock"
                     style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="wrap_content"
@@ -366,6 +377,28 @@
                     android:minWidth="0dp"
                     android:paddingHorizontal="10dp"
                     android:text="GRID"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTorch"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="FLASH"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMirror"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="6dp"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="10dp"
+                    android:text="FLIP"
                     android:textSize="11sp" />
 
                 <com.google.android.material.button.MaterialButton

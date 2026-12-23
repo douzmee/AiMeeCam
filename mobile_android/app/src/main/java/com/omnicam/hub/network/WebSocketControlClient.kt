@@ -107,6 +107,9 @@ class WebSocketControlClient(
     private var assignedSlotId: Int? = null
 
     @Volatile
+    private var preferredSlotOverride: Int? = null
+
+    @Volatile
     private var activeConnectionType: String = "wifi" // "usb" | "wifi"
 
     @Volatile
@@ -175,6 +178,13 @@ class WebSocketControlClient(
             "wifi" -> "wifi"
             else -> "auto"
         }
+    }
+
+    /**
+     * Configures preferred camera slot (1..4, or null for Auto) sent during device_hello.
+     */
+    fun setPreferredSlot(slot: Int?) {
+        preferredSlotOverride = slot?.takeIf { it in 1..4 }
     }
 
     /**
@@ -386,6 +396,7 @@ class WebSocketControlClient(
 
     private fun sendDeviceHello(ws: WebSocket, connType: String) {
         val deviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}".trim()
+        val requestedSlot = preferredSlotOverride ?: assignedSlotId
         val hello = DeviceHelloPayload(
             deviceId = deviceId,
             deviceName = deviceName,
@@ -393,14 +404,14 @@ class WebSocketControlClient(
             osVersion = Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString(),
             appVersion = BuildConfig.VERSION_NAME,
             connectionType = connType,
-            preferredSlotId = assignedSlotId,
+            preferredSlotId = requestedSlot,
             lanIp = getLocalLanIpv4(),
             capabilities = capabilitiesProvider()
         )
         val json = OmniCamJson.buildEnvelope(
             type = MessageTypes.DEVICE_HELLO,
             payload = hello,
-            slotId = assignedSlotId
+            slotId = requestedSlot
         )
         ws.send(json)
     }

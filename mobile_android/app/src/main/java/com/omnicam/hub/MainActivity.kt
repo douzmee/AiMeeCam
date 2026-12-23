@@ -303,7 +303,10 @@ class MainActivity : AppCompatActivity(), HubControlListener {
                 // Immediately request a fresh IDR keyframe on the existing VideoEncoder & unbroken socket
                 // so OBS picks up seamless Back <-> Ultrawide <-> Front camera switches instantaneously.
                 videoEncoder.requestKeyFrame()
-                runOnUiThread { refreshExposureUiBounds() }
+                runOnUiThread {
+                    refreshExposureUiBounds()
+                    updateProToggleButtons()
+                }
             }
         )
 
@@ -340,6 +343,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
             listener = this
         ).apply {
             setPreferredConnectionMode(localSettings.connectionMode)
+            setPreferredSlot(localSettings.preferredSlotId.takeIf { it in 1..4 })
         }
 
         telemetryCollector = TelemetryCollector(
@@ -468,6 +472,7 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         rebuildLensButtons()
         updateCameraFacingButton()
         refreshExposureUiBounds()
+        updateProToggleButtons()
 
         // Seamless Camera Switch (Back <-> Front) — unbinds old camera and binds new camera into
         // the SAME GlVideoPipeline -> VideoEncoder -> live UDP/TCP/SRT socket (zero stream drop!).
@@ -537,6 +542,48 @@ class MainActivity : AppCompatActivity(), HubControlListener {
             )
             cameraController.setAeLock(nextLock)
             updateExposureButtons()
+            if (wsClient.isConnected()) {
+                wsClient.sendClientSettingsSync(currentStreamConfig, currentCameraControl)
+            }
+        }
+
+        // Hardware AWB Lock toggle (prevents auto color-temperature / skin-tone shifts)
+        binding.btnAwbLock.setOnClickListener {
+            val nextLock = !currentCameraControl.locks.awbLock
+            currentCameraControl = currentCameraControl.copy(
+                locks = currentCameraControl.locks.copy(awbLock = nextLock)
+            )
+            cameraController.setAwbLock(nextLock)
+            updateProToggleButtons()
+            if (wsClient.isConnected()) {
+                wsClient.sendClientSettingsSync(currentStreamConfig, currentCameraControl)
+            }
+        }
+
+        // Hardware LED Flash / Torch toggle (live without dropping stream)
+        binding.btnTorch.setOnClickListener {
+            if (!cameraController.isFlashAvailable()) {
+                Toast.makeText(this, "No flash/torch on this camera lens.", Toast.LENGTH_SHORT).show()
+                updateProToggleButtons()
+                return@setOnClickListener
+            }
+            val nextOn = !cameraController.isTorchEnabled()
+            cameraController.setTorch(nextOn)
+            updateProToggleButtons()
+        }
+
+        // Horizontal Mirror / Flip toggle (applied live in GPU shader & synced to Web Dashboard)
+        binding.btnMirror.setOnClickListener {
+            val nextFlip = !currentCameraControl.flipH
+            currentCameraControl = currentCameraControl.copy(flipH = nextFlip)
+            val effectiveOrient = if (currentCameraControl.orientation == "portrait_9_16") "portrait_9_16" else "landscape_16_9"
+            glPipeline.updateTransform(
+                orientation = effectiveOrient,
+                rotateDegrees = currentCameraControl.rotate,
+                flipH = nextFlip,
+                flipV = currentCameraControl.flipV
+            )
+            updateProToggleButtons()
             if (wsClient.isConnected()) {
                 wsClient.sendClientSettingsSync(currentStreamConfig, currentCameraControl)
             }
@@ -761,6 +808,27 @@ class MainActivity : AppCompatActivity(), HubControlListener {
         binding.btnAfLock.text = if (currentCameraControl.locks.afLock) "AF LOCK" else "AF-C"
         binding.btnManualFocus.alpha = if (currentCameraControl.focus.mode == "manual") 1.0f else 0.65f
         updateExposureButtons()
+        updateProToggleButtons()
+    }
+
+    private fun updateProToggleButtons() {
+        val awbLocked = currentCameraControl.locks.awbLock
+        binding.btnAwbLock.text = if (awbLocked) "AWB LOCK" else "AWB"
+        binding.btnAwbLock.alpha = if (awbLocked) 1.0f else 0.65f
+
+        val hasFlash = cameraController.isFlashAvailable()
+        val torchOn = cameraController.isTorchEnabled()
+        binding.btnTorch.isEnabled = hasFlash
+        binding.btnTorch.text = if (torchOn) "FLASH ON" else "FLASH"
+        binding.btnTorch.alpha = when {
+            !hasFlash -> 0.35f
+            torchOn -> 1.0f
+            else -> 0.65f
+        }
+
+        val mirrored = currentCameraControl.flipH
+        binding.btnMirror.text = if (mirrored) "FLIP ON" else "FLIP"
+        binding.btnMirror.alpha = if (mirrored) 1.0f else 0.65f
     }
 
     private fun updateCameraFacingButton() {
@@ -994,6 +1062,15 @@ class MainActivity : AppCompatActivity(), HubControlListener {
             dlgBinding.rbCodecH264.isChecked = true
         }
 
+        // Pre-fill Preferred Camera Slot (0 = Auto, 1..4 = CAM 1..4)
+        when (localSettings.preferredSlotId) {
+            1 -> dlgBinding.rbSlot1.isChecked = true
+            2 -> dlgBinding.rbSlot2.isChecked = true
+            3 -> dlgBinding.rbSlot3.isChecked = true
+            4 -> dlgBinding.rbSlot4.isChecked = true
+            else -> dlgBinding.rbSlotAuto.isChecked = true
+        }
+
         // Pre-fill Connection Mode
         when (localSettings.connectionMode) {
             "usb" -> dlgBinding.rbConnUsb.isChecked = true
@@ -1031,6 +1108,13 @@ class MainActivity : AppCompatActivity(), HubControlListener {
                     else -> "auto"
                 }
                 val chosenCodec = if (dlgBinding.rgCodec.checkedRadioButtonId == R.id.rbCodecHevc) "hevc" else "h264"
+                val chosenPreferredSlot = when (dlgBinding.rgPreferredSlot.checkedRadioButtonId) {
+                    R.id.rbSlot1 -> 1
+                    R.id.rbSlot2 -> 2
+                    R.id.rbSlot3 -> 3
+                    R.id.rbSlot4 -> 4
+                    else -> 0
+                }
                 val chosenConnMode = when (dlgBinding.rgConnectionMode.checkedRadioButtonId) {
                     R.id.rbConnUsb -> "usb"
                     R.id.rbConnWifi -> "wifi"
@@ -1062,7 +1146,8 @@ class MainActivity : AppCompatActivity(), HubControlListener {
                         codec = chosenCodec,
                         hubIp = chosenIp,
                         hubPort = chosenPort,
-                        connectionMode = chosenConnMode
+                        connectionMode = chosenConnMode,
+                        preferredSlotId = chosenPreferredSlot
                     )
                 )
             }
@@ -1107,11 +1192,13 @@ class MainActivity : AppCompatActivity(), HubControlListener {
 
         val networkChanged = prev.hubIp != next.hubIp ||
             prev.hubPort != next.hubPort ||
-            prev.connectionMode != next.connectionMode
+            prev.connectionMode != next.connectionMode ||
+            prev.preferredSlotId != next.preferredSlotId
 
         mdnsDiscovery.setManualHubIp(next.hubIp.takeIf { it.isNotBlank() })
         mdnsDiscovery.setManualHubPort(next.hubPort)
         wsClient.setPreferredConnectionMode(next.connectionMode)
+        wsClient.setPreferredSlot(next.preferredSlotId.takeIf { it in 1..4 })
 
         if (networkChanged) {
             wsClient.triggerReconnect(

@@ -237,10 +237,14 @@ class OmniCamDesktopLauncher(ctk.CTk):
         self._latest_state: Optional[Dict[str, Any]] = None
         self._state_revision: int = 0
         self._rendered_revision: int = -1
+        self._current_lan_ip: str = ""
+        self._spout_active: bool = False
+        self._spout_available: bool = False
+        self._copy_feedback_until: float = 0.0
 
-        self.title("OmniCam Hub Studio — Broadcast Launcher")
-        self.geometry("880x580")
-        self.minsize(780, 500)
+        self.title("OmniCam Hub Studio v1.4.0 — Broadcast Launcher")
+        self.geometry("920x600")
+        self.minsize(820, 520)
         self.configure(fg_color=BG_ROOT)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -275,9 +279,23 @@ class OmniCamDesktopLauncher(ctk.CTk):
         )
         self.sub_info_label.grid(row=1, column=0, sticky="w")
 
-        # Live Server Status Lamp + Primary Start/Stop Button
+        # Live LAN IP Copy Pill + Server Status Lamp + Primary Start/Stop Button
         ctrl_box = ctk.CTkFrame(topbar, fg_color="transparent")
         ctrl_box.grid(row=0, column=2, sticky="e", padx=20, pady=14)
+
+        self.btn_lan_ip = ctk.CTkButton(
+            ctrl_box,
+            text="LAN: —",
+            width=155,
+            height=32,
+            corner_radius=8,
+            fg_color="#1E293B",
+            hover_color="#334155",
+            text_color="#93C5FD",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            command=self.copy_lan_ip,
+        )
+        self.btn_lan_ip.grid(row=0, column=0, padx=(0, 10))
 
         self.server_lamp = ctk.CTkLabel(
             ctrl_box,
@@ -289,12 +307,12 @@ class OmniCamDesktopLauncher(ctk.CTk):
             pady=6,
             font=ctk.CTkFont(size=12, weight="bold"),
         )
-        self.server_lamp.grid(row=0, column=0, padx=(0, 12))
+        self.server_lamp.grid(row=0, column=1, padx=(0, 10))
 
         self.btn_start_stop = ctk.CTkButton(
             ctrl_box,
             text="▶  Start Server",
-            width=150,
+            width=145,
             height=38,
             corner_radius=8,
             fg_color=ACCENT_GREEN,
@@ -302,7 +320,7 @@ class OmniCamDesktopLauncher(ctk.CTk):
             font=ctk.CTkFont(size=13, weight="bold"),
             command=self.toggle_server,
         )
-        self.btn_start_stop.grid(row=0, column=1)
+        self.btn_start_stop.grid(row=0, column=2)
 
         # --- Hardware & Web Preview Action Strip ---
         action_bar = ctk.CTkFrame(
@@ -326,21 +344,24 @@ class OmniCamDesktopLauncher(ctk.CTk):
         )
         self.pill_gpu.grid(row=0, column=0, padx=(0, 8))
 
-        self.pill_spout = ctk.CTkLabel(
+        self.pill_spout = ctk.CTkButton(
             pills_row,
             text="Spout2: Idle",
-            fg_color="#1E293B",
-            text_color=TEXT_MUTED,
+            width=150,
+            height=28,
             corner_radius=6,
-            padx=10,
-            pady=4,
+            fg_color="#1E293B",
+            hover_color="#334155",
+            text_color=TEXT_MUTED,
             font=ctk.CTkFont(size=11, weight="bold"),
+            state="disabled",
+            command=self.toggle_spout,
         )
         self.pill_spout.grid(row=0, column=1, padx=(0, 8))
 
         self.pill_browsers = ctk.CTkLabel(
             pills_row,
-            text="Web Preview Browsers: 0 (Zero JPEG CPU)",
+            text="Web Preview: 0 (0% CPU)",
             fg_color="#14532D",
             text_color="#86EFAC",
             corner_radius=6,
@@ -516,8 +537,11 @@ class OmniCamDesktopLauncher(ctk.CTk):
         self.server_lamp.configure(text="● STOPPED", fg_color="#1E293B", text_color=TEXT_MUTED)
         self.btn_web_preview.configure(state="disabled")
         self.pill_gpu.configure(text="GPU: Stopped", fg_color="#1E293B", text_color=TEXT_MUTED)
-        self.pill_spout.configure(text="Spout2: Stopped", fg_color="#1E293B", text_color=TEXT_MUTED)
-        self.pill_browsers.configure(text="Web Preview Browsers: 0 (Zero JPEG CPU)", fg_color="#1E293B", text_color=TEXT_MUTED)
+        self.pill_spout.configure(text="Spout2: Stopped", fg_color="#1E293B", text_color=TEXT_MUTED, state="disabled")
+        self.pill_browsers.configure(text="Web Preview: 0 (0% CPU)", fg_color="#1E293B", text_color=TEXT_MUTED)
+        self.btn_lan_ip.configure(text="LAN: —")
+        self._current_lan_ip = ""
+        self._spout_active = False
         for card in self.cam_cards.values():
             card.set_offline()
 
@@ -543,6 +567,46 @@ class OmniCamDesktopLauncher(ctk.CTk):
         url = f"http://127.0.0.1:{self.active_port}/"
         self._append_log(f"[Launcher] Opening Web Preview in browser: {url}")
         webbrowser.open(url)
+
+    def copy_lan_ip(self) -> None:
+        if not self._current_lan_ip:
+            return
+        addr = f"{self._current_lan_ip}:{self.active_port}"
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(addr)
+            self.update_idletasks()
+            self._copy_feedback_until = time.monotonic() + 1.6
+            self.btn_lan_ip.configure(text=f"✓ Copied {self._current_lan_ip}")
+            self._append_log(f"[Launcher] Copied Hub LAN address to clipboard: {addr}")
+        except Exception as exc:
+            self._append_log(f"[Launcher] Clipboard copy failed: {exc}")
+
+    def toggle_spout(self) -> None:
+        target = not self._spout_active
+        self.pill_spout.configure(text="Spout2: Switching...", state="disabled")
+
+        def _req() -> None:
+            try:
+                body = json.dumps({"enabled": target}).encode("utf-8")
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{self.active_port}/api/obs/spout",
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=3.0) as resp:
+                    if resp.status == 200:
+                        data = json.loads(resp.read().decode("utf-8"))
+                        spout_info = (data.get("obs") or {}).get("spout2") or {}
+                        self._spout_active = bool(spout_info.get("active", target))
+                        self._append_log(
+                            f"[Launcher] Spout2 toggled -> {'ACTIVE' if self._spout_active else 'OFF'}"
+                        )
+            except Exception as exc:
+                self._append_log(f"[Launcher] Spout2 toggle failed: {exc}")
+
+        threading.Thread(target=_req, name="OmniCam-ToggleSpout", daemon=True).start()
 
     def toggle_log_console(self) -> None:
         self.logs_visible = not self.logs_visible
@@ -630,25 +694,54 @@ class OmniCamDesktopLauncher(ctk.CTk):
                 hw = st.get("hardware") or {}
                 obs = st.get("obs") or {}
                 spout = obs.get("spout2") or {}
+                transport = st.get("transport") or {}
+                lan_ips = transport.get("lan_ips") or []
+                if lan_ips:
+                    self._current_lan_ip = str(lan_ips[0])
+                    if time.monotonic() >= self._copy_feedback_until:
+                        self.btn_lan_ip.configure(text=f"📋 {self._current_lan_ip}:{self.active_port}")
+
                 gpu = hw.get("gpu_name") or "Integrated GPU"
                 dec = hw.get("active_decoder") or "CPU"
                 self.pill_gpu.configure(text=f"GPU: {gpu} ({dec})", fg_color="#1E3A8A", text_color="#BFDBFE")
 
-                if spout.get("active"):
-                    self.pill_spout.configure(text="Spout2: ACTIVE 60fps", fg_color="#14532D", text_color="#86EFAC")
+                self._spout_available = bool(spout.get("available", False))
+                self._spout_active = bool(spout.get("active", False))
+                if self._spout_active:
+                    self.pill_spout.configure(
+                        text="Spout2: ON 60fps",
+                        fg_color="#14532D",
+                        hover_color="#166534",
+                        text_color="#86EFAC",
+                        state="normal",
+                    )
+                elif self._spout_available:
+                    self.pill_spout.configure(
+                        text="Spout2: OFF (Click)",
+                        fg_color="#1E293B",
+                        hover_color="#334155",
+                        text_color="#FDE68A",
+                        state="normal",
+                    )
                 else:
-                    self.pill_spout.configure(text="Spout2: Standby (UDP Active)", fg_color="#1E293B", text_color=TEXT_MUTED)
+                    self.pill_spout.configure(
+                        text="Spout2: Unavailable",
+                        fg_color="#1E293B",
+                        hover_color="#1E293B",
+                        text_color=TEXT_MUTED,
+                        state="disabled",
+                    )
 
                 browsers = int(st.get("active_browsers", hw.get("active_browsers", 0)) or 0)
                 if browsers > 0:
                     self.pill_browsers.configure(
-                        text=f"Web Preview Browsers: {browsers} (JPEG Active)",
+                        text=f"Web Preview: {browsers} (JPEG)",
                         fg_color="#78350F",
                         text_color="#FDE68A",
                     )
                 else:
                     self.pill_browsers.configure(
-                        text="Web Preview Browsers: 0 (Zero JPEG CPU)",
+                        text="Web Preview: 0 (0% CPU)",
                         fg_color="#14532D",
                         text_color="#86EFAC",
                     )

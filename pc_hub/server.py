@@ -261,21 +261,41 @@ class OmniCamHub:
     # --- Slot Assignment & Mobile Lifecycle ---
 
     def assign_slot(self, device_id: str, preferred_slot_id: Optional[int]) -> Optional[int]:
-        # 1. If device_id is already attached to a slot, reuse it (reconnect / failover)
+        # 1. Check if device_id was previously attached to a slot
+        existing_sid: Optional[int] = None
         for sid, slot in self.slots.items():
             if slot.device.device_id == device_id and device_id:
-                return sid
+                existing_sid = sid
+                break
 
-        # 2. Check preferred slot requested by device
+        # If device explicitly requests a DIFFERENT free slot (e.g., user picked Preferred Slot in Settings),
+        # move it cleanly to the requested slot instead of pinning it to the previous slot.
+        if (
+            preferred_slot_id in self.slots
+            and preferred_slot_id != existing_sid
+            and not self.slots[preferred_slot_id].connected
+        ):
+            if existing_sid is not None:
+                old_slot = self.slots[existing_sid]
+                old_slot.connected = False
+                old_slot.device = DeviceInfo()
+                self.device_sockets.pop(existing_sid, None)
+            return preferred_slot_id
+
+        # 2. Reuse existing slot (reconnect / USB <-> Wi-Fi failover)
+        if existing_sid is not None:
+            return existing_sid
+
+        # 3. Check preferred slot requested by device
         if preferred_slot_id in self.slots and not self.slots[preferred_slot_id].connected:
             return preferred_slot_id
 
-        # 3. Check historical device affinity from TransportManager (USB -> Wi-Fi failover)
+        # 4. Check historical device affinity from TransportManager (USB -> Wi-Fi failover)
         affinity = self.transport_manager.get_preferred_slot(device_id)
         if affinity in self.slots and not self.slots[affinity].connected:
             return affinity
 
-        # 4. First available free slot
+        # 5. First available free slot
         for sid in range(1, MAX_SLOTS + 1):
             if not self.slots[sid].connected:
                 return sid

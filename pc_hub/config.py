@@ -36,12 +36,12 @@ DEFAULT_ANDROID_APK_PATH: Path = (
     BASE_DIR / "mobile_android" / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
 )
 ANDROID_GRADLE_FILE: Path = BASE_DIR / "mobile_android" / "app" / "build.gradle.kts"
-HUB_VERSION: str = "1.3.1"
-DEFAULT_ANDROID_VERSION_CODE: int = 6
+HUB_VERSION: str = "1.4.0"
+DEFAULT_ANDROID_VERSION_CODE: int = 7
 DEFAULT_APP_CHANGELOG: str = (
-    "v1.3.1: Unlocked selectable Resolution (720p/1080p/1440p/4K), FPS (30/60/120), Bitrate (5-50 Mbps), "
-    "full 2-way Web Dashboard sync, sensorLandscape/Portrait/Auto rotation support on Android, "
-    "iOS 15.0+ companion parity, and 4-camera anti-hiccup optimizations."
+    "v1.4.0: Full iOS & Android Pro Studio Parity — Two-Finger Pinch-to-Zoom, AWB Lock, AE Lock, "
+    "AF Lock, Manual Focus, Framing Grid (3x3 / 9:16), LED Flash/Torch, Flip/Mirror, "
+    "Preferred Camera Slot (C1-C4), 1-click LAN IP copy & Spout2 toggle in Desktop Launcher."
 )
 
 # Ensure writable profiles directory exists (seed bundled profiles on first run in frozen/installed mode)

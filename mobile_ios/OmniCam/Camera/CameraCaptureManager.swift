@@ -48,7 +48,13 @@ public final class CameraCaptureManager: NSObject {
 
     private var desiredEV: Float = 0.0
     private var desiredAELock: Bool = false
+    private var desiredAWBLock: Bool = false
     private var desiredAFLock: Bool = false
+    private var desiredManualFocus: Bool = false
+    private var desiredFocusDistance: Float = 0.5
+    private var desiredZoomFactor: CGFloat = 1.0
+    private var desiredTorchOn: Bool = false
+    private var desiredMirror: Bool = false
     private var desiredEIS: String = "standard"
     private var isStandby: Bool = false
     private var isConfigured: Bool = false
@@ -63,6 +69,12 @@ public final class CameraCaptureManager: NSObject {
 
     /// Delivered on main queue when EV bounds or lock state change.
     public var onExposureUpdated: ((ExposureBounds) -> Void)?
+
+    /// Delivered on main queue when zoom factor changes (currentZoom, maxZoom).
+    public var onZoomUpdated: ((CGFloat, CGFloat) -> Void)?
+
+    /// Delivered on main queue when torch availability/state changes (supported, enabled).
+    public var onTorchUpdated: ((Bool, Bool) -> Void)?
 
     /// Delivered on main queue for non-fatal warnings/errors.
     public var onWarning: ((String, String) -> Void)?
@@ -291,12 +303,19 @@ public final class CameraCaptureManager: NSObject {
                 self.applyOutputConnectionSettingsLocked()
                 self.session.commitConfiguration()
 
-                // Re-apply exposure compensation & AE lock state safely to new sensor
+                // Re-apply exposure compensation, locks, zoom, torch safely to new sensor
+                self.desiredZoomFactor = 1.0
+                self.desiredTorchOn = false
                 self.applyExposureStateLocked(device)
+                self.applyOpticalControlsLocked(device)
 
                 let bounds = self.readExposureBoundsLocked(device)
+                let maxZ = self.maxUsableZoomLocked(device)
+                let hasTorch = device.hasTorch && device.isTorchAvailable
                 DispatchQueue.main.async { [weak self] in
                     self?.onCameraSwitched?(option, bounds)
+                    self?.onZoomUpdated?(1.0, maxZ)
+                    self?.onTorchUpdated?(hasTorch, false)
                 }
             } catch {
                 self.emitWarning(OmniErrorCodes.unsupportedLens, "Failed to switch lens to \(option.label): \(error.localizedDescription)")
@@ -355,6 +374,9 @@ public final class CameraCaptureManager: NSObject {
         sessionQueue.async { [weak self] in
             guard let self, let device = self.currentDevice else { return }
             self.desiredAFLock = locked
+            if !locked {
+                self.desiredManualFocus = false
+            }
             let targetMode: AVCaptureDevice.FocusMode = locked ? .locked : .continuousAutoFocus
             do {
                 try device.lockForConfiguration()
@@ -365,6 +387,103 @@ public final class CameraCaptureManager: NSObject {
             } catch {
                 self.emitWarning(OmniErrorCodes.manualControlUnsupported, "Failed to set AF Lock: \(error.localizedDescription)")
             }
+        }
+    }
+
+    public func setAWBLock(_ locked: Bool) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.currentDevice else { return }
+            self.desiredAWBLock = locked
+            let targetMode: AVCaptureDevice.WhiteBalanceMode = locked ? .locked : .continuousAutoWhiteBalance
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                if device.isWhiteBalanceModeSupported(targetMode) {
+                    device.whiteBalanceMode = targetMode
+                }
+            } catch {
+                self.emitWarning(OmniErrorCodes.manualControlUnsupported, "Failed to set AWB Lock: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    public func setManualFocus(enabled: Bool, lensPosition: Float) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.currentDevice else { return }
+            let clamped = max(0.0, min(1.0, lensPosition))
+            self.desiredManualFocus = enabled
+            self.desiredFocusDistance = clamped
+            if enabled {
+                self.desiredAFLock = false
+            }
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                if enabled && device.isLockingFocusWithCustomLensPositionSupported {
+                    device.setFocusModeLocked(lensPosition: clamped, completionHandler: nil)
+                } else if device.isFocusModeSupported(.continuousAutoFocus) {
+                    device.focusMode = .continuousAutoFocus
+                }
+            } catch {
+                self.emitWarning(OmniErrorCodes.manualControlUnsupported, "Manual focus failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// Smooth continuous digital/optical zoom via `videoZoomFactor` (Pinch-to-Zoom & Web Dashboard slider).
+    public func setZoomFactor(_ requestedZoom: CGFloat) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.currentDevice else { return }
+            let maxZ = self.maxUsableZoomLocked(device)
+            let clamped = max(1.0, min(maxZ, requestedZoom))
+            self.desiredZoomFactor = clamped
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                device.videoZoomFactor = clamped
+            } catch {
+                // Best effort
+            }
+            DispatchQueue.main.async { [weak self] in
+                self?.onZoomUpdated?(clamped, maxZ)
+            }
+        }
+    }
+
+    /// Toggles continuous LED Torch (flash light) without interrupting the live video stream.
+    public func setTorch(_ enabled: Bool) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.currentDevice else { return }
+            guard device.hasTorch && device.isTorchAvailable else {
+                self.desiredTorchOn = false
+                DispatchQueue.main.async { [weak self] in
+                    self?.onTorchUpdated?(false, false)
+                }
+                return
+            }
+            let targetMode: AVCaptureDevice.TorchMode = enabled ? .on : .off
+            guard device.isTorchModeSupported(targetMode) else { return }
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+                device.torchMode = targetMode
+                self.desiredTorchOn = enabled
+            } catch {
+                self.emitWarning(OmniErrorCodes.manualControlUnsupported, "Torch error: \(error.localizedDescription)")
+            }
+            let actual = self.desiredTorchOn
+            DispatchQueue.main.async { [weak self] in
+                self?.onTorchUpdated?(true, actual)
+            }
+        }
+    }
+
+    /// Toggles horizontal video mirroring (useful for front camera text/selfie framing).
+    public func setMirror(_ enabled: Bool) {
+        sessionQueue.async { [weak self] in
+            guard let self else { return }
+            self.desiredMirror = enabled
+            self.applyOutputConnectionSettingsLocked()
         }
     }
 
@@ -412,42 +531,32 @@ public final class CameraCaptureManager: NSObject {
             switchLens(to: targetOption)
         }
 
-        // 2. Apply EV, AE lock, AF lock, and EIS live
+        // 2. Apply EV, AE/AWB/AF locks, zoom, mirror, and EIS live
         sessionQueue.async { [weak self] in
             guard let self, let device = self.currentDevice else { return }
             self.desiredEV = Float(control.exposure.ev)
             self.desiredAELock = control.locks.ae_lock
+            self.desiredAWBLock = control.locks.awb_lock
             self.desiredAFLock = control.locks.af_lock
+            self.desiredManualFocus = (control.focus.mode == "manual")
+            self.desiredFocusDistance = Float(max(0.0, min(1.0, control.focus.distance)))
+            self.desiredMirror = control.flip_h
             self.desiredEIS = control.eis
 
-            self.applyExposureStateLocked(device)
-
-            do {
-                try device.lockForConfiguration()
-                defer { device.unlockForConfiguration() }
-
-                // Focus lock or manual lens position
-                if control.focus.mode == "manual" && device.isLockingFocusWithCustomLensPositionSupported {
-                    let pos = Float(max(0.0, min(1.0, control.focus.distance)))
-                    device.setFocusModeLocked(lensPosition: pos, completionHandler: nil)
-                } else {
-                    let focusMode: AVCaptureDevice.FocusMode = control.locks.af_lock ? .locked : .continuousAutoFocus
-                    if device.isFocusModeSupported(focusMode) {
-                        device.focusMode = focusMode
-                    }
-                }
-
-                // AWB lock
-                let wbMode: AVCaptureDevice.WhiteBalanceMode = control.locks.awb_lock ? .locked : .continuousAutoWhiteBalance
-                if device.isWhiteBalanceModeSupported(wbMode) {
-                    device.whiteBalanceMode = wbMode
-                }
-            } catch {
-                self.emitWarning(OmniErrorCodes.manualControlUnsupported, "Remote camera_control error: \(error.localizedDescription)")
+            let maxZ = self.maxUsableZoomLocked(device)
+            if control.zoom_ratio >= 1.0 {
+                self.desiredZoomFactor = max(1.0, min(maxZ, CGFloat(control.zoom_ratio)))
             }
+
+            self.applyExposureStateLocked(device)
+            self.applyOpticalControlsLocked(device)
 
             self.applyOutputConnectionSettingsLocked()
             self.notifyExposureBoundsLocked()
+            let curZ = self.desiredZoomFactor
+            DispatchQueue.main.async { [weak self] in
+                self?.onZoomUpdated?(curZ, maxZ)
+            }
         }
     }
 
@@ -494,7 +603,14 @@ public final class CameraCaptureManager: NSObject {
 
         if let device = currentDevice {
             applyExposureStateLocked(device)
+            applyOpticalControlsLocked(device)
             notifyExposureBoundsLocked()
+            let maxZ = maxUsableZoomLocked(device)
+            let hasTorch = device.hasTorch && device.isTorchAvailable
+            DispatchQueue.main.async { [weak self] in
+                self?.onZoomUpdated?(1.0, maxZ)
+                self?.onTorchUpdated?(hasTorch, false)
+            }
         }
         isConfigured = true
     }
@@ -614,7 +730,7 @@ public final class CameraCaptureManager: NSObject {
 
         if connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false
-            connection.isVideoMirrored = false
+            connection.isVideoMirrored = desiredMirror
         }
 
         if connection.isVideoStabilizationSupported {
@@ -626,6 +742,36 @@ public final class CameraCaptureManager: NSObject {
             default:
                 connection.preferredVideoStabilizationMode = .standard
             }
+        }
+    }
+
+    private func maxUsableZoomLocked(_ device: AVCaptureDevice) -> CGFloat {
+        return max(1.0, min(10.0, device.activeFormat.videoMaxZoomFactor))
+    }
+
+    private func applyOpticalControlsLocked(_ device: AVCaptureDevice) {
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+
+            if desiredManualFocus && device.isLockingFocusWithCustomLensPositionSupported {
+                device.setFocusModeLocked(lensPosition: desiredFocusDistance, completionHandler: nil)
+            } else {
+                let focusMode: AVCaptureDevice.FocusMode = desiredAFLock ? .locked : .continuousAutoFocus
+                if device.isFocusModeSupported(focusMode) {
+                    device.focusMode = focusMode
+                }
+            }
+
+            let wbMode: AVCaptureDevice.WhiteBalanceMode = desiredAWBLock ? .locked : .continuousAutoWhiteBalance
+            if device.isWhiteBalanceModeSupported(wbMode) {
+                device.whiteBalanceMode = wbMode
+            }
+
+            let maxZ = maxUsableZoomLocked(device)
+            device.videoZoomFactor = max(1.0, min(maxZ, desiredZoomFactor))
+        } catch {
+            // Best effort
         }
     }
 

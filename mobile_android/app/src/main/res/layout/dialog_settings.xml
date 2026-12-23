@@ -210,6 +210,63 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:text="Preferred Camera Slot"
+            android:textColor="#94A3B8"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/rgPreferredSlot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/rbSlotAuto"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.2"
+                android:text="Auto"
+                android:textColor="#F8FAFC" />
+
+            <RadioButton
+                android:id="@+id/rbSlot1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="C1"
+                android:textColor="#F8FAFC" />
+
+            <RadioButton
+                android:id="@+id/rbSlot2"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="C2"
+                android:textColor="#F8FAFC" />
+
+            <RadioButton
+                android:id="@+id/rbSlot3"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="C3"
+                android:textColor="#F8FAFC" />
+
+            <RadioButton
+                android:id="@+id/rbSlot4"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="C4"
+                android:textColor="#F8FAFC" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
             android:text="Connection Mode"
             android:textColor="#94A3B8"
             android:textSize="12sp"

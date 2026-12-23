@@ -4,7 +4,7 @@ import UIKit
 public struct ContentView: View {
     @ObservedObject var viewModel: OmniCamViewModel
     @State private var showSettingsSheet: Bool = false
-    @State private var showExposurePanel: Bool = true
+    @State private var showExposurePanel: Bool = false
 
     public init(viewModel: OmniCamViewModel) {
         self.viewModel = viewModel
@@ -15,16 +15,44 @@ public struct ContentView: View {
             Color.black.ignoresSafeArea()
 
             if viewModel.cameraPermissionGranted {
-                // Fullscreen Landscape Camera Preview
+                // Fullscreen Landscape Camera Preview (Tap-to-Focus + Two-Finger Pinch-to-Zoom)
                 CameraPreviewView(
                     session: viewModel.cameraManager.session,
                     videoOrientation: viewModel.lockedVideoOrientation,
                     stealthActive: viewModel.stealthActive,
+                    isMirrored: viewModel.isMirrored,
                     onTapToFocus: { pt in
                         viewModel.handleTapToFocus(normalizedPoint: pt)
+                    },
+                    onPinchZoomBegan: {
+                        viewModel.handlePinchZoomBegan()
+                    },
+                    onPinchZoomChanged: { scale in
+                        viewModel.handlePinchZoomChanged(scale: scale)
+                    },
+                    onPinchZoomEnded: {
+                        viewModel.handlePinchZoomEnded()
                     }
                 )
                 .ignoresSafeArea()
+
+                // Framing Grid Overlay (Rule of Thirds 3x3 & 9:16 Safe Zone)
+                if !viewModel.stealthActive && viewModel.gridMode > 0 {
+                    FramingGridOverlay(mode: viewModel.gridMode)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
+
+                // Floating Zoom Badge during Pinch-to-Zoom
+                if !viewModel.stealthActive && viewModel.showZoomBadge {
+                    Text(String(format: "%.1fx", viewModel.currentZoom))
+                        .font(.title3.monospacedDigit().weight(.bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.72), in: Capsule())
+                        .allowsHitTesting(false)
+                }
 
                 // Tap-to-Focus Reticle Overlay
                 if let pt = viewModel.focusReticlePoint, !viewModel.stealthActive {
@@ -275,89 +303,232 @@ public struct ContentView: View {
                 .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
             }
 
-            // Main Action Row: Seamless Lens Switcher + Exposure Toggle + Start/Stop Stream
-            HStack(spacing: 10) {
-                // Seamless Lens Switcher (0.5x / 1x / Tele / Front)
-                HStack(spacing: 6) {
-                    ForEach(viewModel.availableLenses) { lens in
-                        let selected = (viewModel.activeLens?.id == lens.id)
-                        Button {
-                            viewModel.selectLens(lens)
-                        } label: {
-                            Text(lens.label)
-                                .font(.caption.weight(.bold))
-                                .foregroundColor(selected ? .black : .white.opacity(0.9))
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 7)
-                                .background(
-                                    selected ? Color.white : Color.white.opacity(0.14),
-                                    in: Capsule()
-                                )
-                        }
-                    }
+            // Manual Focus Slider Panel (Visible when MF is toggled on)
+            if viewModel.manualFocusEnabled {
+                HStack(spacing: 10) {
+                    Text("MACRO")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.white.opacity(0.7))
 
-                    Button {
-                        viewModel.flipFrontBack()
-                    } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(Color.white.opacity(0.16), in: Capsule())
-                    }
+                    Slider(
+                        value: Binding(
+                            get: { viewModel.manualFocusDistance },
+                            set: { viewModel.updateManualFocusDistance($0) }
+                        ),
+                        in: 0.0...1.0
+                    )
+                    .tint(.cyan)
+                    .frame(maxWidth: 260)
+
+                    Text(String(format: "INF (%.2f)", viewModel.manualFocusDistance))
+                        .font(.caption.monospacedDigit().weight(.bold))
+                        .foregroundColor(.cyan)
+                        .frame(width: 70, alignment: .trailing)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
                 .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
                 .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            }
 
-                // Exposure Bar Show/Hide Toggle
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        showExposurePanel.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "sun.max.fill")
-                            .font(.caption)
-                        Text(String(format: "EV %+.1f", viewModel.currentEV))
-                            .font(.caption.monospacedDigit().weight(.semibold))
-                    }
-                    .foregroundColor(showExposurePanel ? .yellow : .white.opacity(0.9))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
-                    .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
-                }
+            // Main Action Row: Horizontally Scrollable Pro Controls + Fixed Start/Stop Button
+            HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        // Seamless Lens Switcher (0.5x / 1x / Tele / Front)
+                        HStack(spacing: 4) {
+                            ForEach(viewModel.availableLenses) { lens in
+                                let selected = (viewModel.activeLens?.id == lens.id)
+                                Button {
+                                    viewModel.selectLens(lens)
+                                } label: {
+                                    Text(lens.label)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundColor(selected ? .black : .white.opacity(0.9))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 7)
+                                        .background(
+                                            selected ? Color.white : Color.white.opacity(0.14),
+                                            in: Capsule()
+                                        )
+                                }
+                            }
 
-                Spacer()
+                            Button {
+                                viewModel.flipFrontBack()
+                            } label: {
+                                Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 7)
+                                    .background(Color.white.opacity(0.16), in: Capsule())
+                            }
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
 
-                // Quick CAM Slot Picker (CAM 1..4)
-                HStack(spacing: 4) {
-                    ForEach(1...4, id: \.self) { slot in
-                        let active = (viewModel.assignedSlotId ?? viewModel.preferredSlot) == slot
+                        // Exposure Panel Toggle
                         Button {
-                            viewModel.preferredSlot = slot
-                            if viewModel.isStreaming {
-                                viewModel.stopStreaming()
-                                viewModel.startStreaming()
+                            withAnimation(.easeInOut(duration: 0.15)) {
+                                showExposurePanel.toggle()
                             }
                         } label: {
-                            Text("C\(slot)")
-                                .font(.caption2.weight(.bold))
-                                .foregroundColor(active ? .white : .white.opacity(0.6))
-                                .frame(width: 28, height: 28)
-                                .background(active ? Color.blue : Color.white.opacity(0.10), in: Circle())
+                            Text(String(format: "EV %+.1f", viewModel.currentEV))
+                                .font(.caption.monospacedDigit().weight(.bold))
+                                .foregroundColor(showExposurePanel ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    showExposurePanel ? Color.yellow : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                         }
+
+                        // AE Lock
+                        Button {
+                            viewModel.toggleAELock()
+                        } label: {
+                            Text(viewModel.aeLocked ? "AE🔒" : "AE")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(viewModel.aeLocked ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    viewModel.aeLocked ? Color.yellow : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+
+                        // AWB Lock (Prevents color tint shifting)
+                        Button {
+                            viewModel.toggleAWBLock()
+                        } label: {
+                            Text(viewModel.awbLocked ? "AWB🔒" : "AWB")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(viewModel.awbLocked ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    viewModel.awbLocked ? Color.orange : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+
+                        // AF Lock
+                        Button {
+                            viewModel.toggleAFLock()
+                        } label: {
+                            Text(viewModel.afLocked ? "AF🔒" : "AF-C")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(viewModel.afLocked ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    viewModel.afLocked ? Color.cyan : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+
+                        // Manual Focus Toggle
+                        Button {
+                            viewModel.toggleManualFocus()
+                        } label: {
+                            Text("MF")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(viewModel.manualFocusEnabled ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    viewModel.manualFocusEnabled ? Color.cyan : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+
+                        // Framing Grid (OFF / 3x3 / 9:16 Safe Zone)
+                        Button {
+                            viewModel.cycleGridMode()
+                        } label: {
+                            Text(viewModel.gridMode == 0 ? "GRID" : (viewModel.gridMode == 1 ? "3×3" : "9:16"))
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(viewModel.gridMode > 0 ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    viewModel.gridMode > 0 ? Color.white : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+
+                        // LED Torch Toggle
+                        if viewModel.torchSupported {
+                            Button {
+                                viewModel.toggleTorch()
+                            } label: {
+                                Image(systemName: viewModel.torchEnabled ? "flashlight.on.fill" : "flashlight.off.fill")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundColor(viewModel.torchEnabled ? .black : .white)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        viewModel.torchEnabled ? Color.yellow : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                        in: Capsule()
+                                    )
+                                    .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                            }
+                        }
+
+                        // Horizontal Mirror Toggle
+                        Button {
+                            viewModel.toggleMirror()
+                        } label: {
+                            Text("FLIP")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(viewModel.isMirrored ? .black : .white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(
+                                    viewModel.isMirrored ? Color.green : Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84),
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        }
+
+                        // Quick CAM Slot Picker (C1..C4)
+                        HStack(spacing: 4) {
+                            ForEach(1...4, id: \.self) { slot in
+                                let active = (viewModel.assignedSlotId ?? viewModel.preferredSlot) == slot
+                                Button {
+                                    viewModel.preferredSlot = slot
+                                    if viewModel.isStreaming {
+                                        viewModel.stopStreaming()
+                                        viewModel.startStreaming()
+                                    }
+                                } label: {
+                                    Text("C\(slot)")
+                                        .font(.caption2.weight(.bold))
+                                        .foregroundColor(active ? .white : .white.opacity(0.6))
+                                        .frame(width: 26, height: 26)
+                                        .background(active ? Color.blue : Color.white.opacity(0.10), in: Circle())
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
                     }
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-                .background(Color(red: 0.06, green: 0.08, blue: 0.13).opacity(0.84), in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1))
 
-                // Primary Start / Stop Broadcast Stream Button
+                // Primary Start / Stop Broadcast Stream Button (Always pinned on the right)
                 Button {
                     if viewModel.serverIP.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !viewModel.isStreaming {
                         showSettingsSheet = true
@@ -372,7 +543,7 @@ public struct ContentView: View {
                             .font(.subheadline.weight(.heavy))
                     }
                     .foregroundColor(.white)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                     .background(
                         viewModel.isStreaming ? Color(red: 0.86, green: 0.15, blue: 0.15) : Color(red: 0.09, green: 0.64, blue: 0.29),
@@ -492,6 +663,42 @@ public struct ContentView: View {
         let slot = viewModel.assignedSlotId ?? viewModel.preferredSlot
         let ip = viewModel.serverIP.isEmpty ? "Set Server IP" : viewModel.serverIP
         return "CAM \(slot) • \(ip):\(viewModel.serverPortText)"
+    }
+}
+
+// MARK: - Framing Grid Overlay (Rule of Thirds 3x3 & 9:16 Vertical Safe Zone)
+
+private struct FramingGridOverlay: View {
+    let mode: Int // 1 = 3x3, 2 = 3x3 + 9:16 Safe Zone
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                Path { path in
+                    // Rule of thirds lines
+                    path.move(to: CGPoint(x: w / 3, y: 0))
+                    path.addLine(to: CGPoint(x: w / 3, y: h))
+                    path.move(to: CGPoint(x: 2 * w / 3, y: 0))
+                    path.addLine(to: CGPoint(x: 2 * w / 3, y: h))
+                    path.move(to: CGPoint(x: 0, y: h / 3))
+                    path.addLine(to: CGPoint(x: w, y: h / 3))
+                    path.move(to: CGPoint(x: 0, y: 2 * h / 3))
+                    path.addLine(to: CGPoint(x: w, y: 2 * h / 3))
+                }
+                .stroke(Color.white.opacity(0.32), lineWidth: 1)
+
+                if mode == 2 {
+                    let safeW = h * (9.0 / 16.0)
+                    let leftX = max(0, (w - safeW) / 2.0)
+                    Rectangle()
+                        .stroke(Color.yellow.opacity(0.75), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                        .frame(width: min(safeW, w), height: h)
+                        .position(x: leftX + min(safeW, w) / 2.0, y: h / 2.0)
+                }
+            }
+        }
     }
 }
 
