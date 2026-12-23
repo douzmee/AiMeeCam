@@ -88,6 +88,7 @@ SPOUT_MODE: str = os.environ.get("OMNICAM_ENABLE_SPOUT", "auto").strip().lower()
 
 # Hardware defaults
 HUB_ID: str = os.environ.get("OMNICAM_HUB_ID", f"omnicam-{socket.gethostname().lower()}")
+SUBPROCESS_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
 
 
 def find_ffmpeg() -> Optional[str]:
@@ -154,6 +155,7 @@ def detect_gpu_adapters(os_name: Optional[str] = None) -> Dict[str, Any]:
                 text=True,
                 timeout=3,
                 check=False,
+                creationflags=SUBPROCESS_NO_WINDOW,
             ).stdout.strip()
             for line in out.splitlines():
                 name = line.strip()
@@ -179,6 +181,7 @@ def detect_gpu_adapters(os_name: Optional[str] = None) -> Dict[str, Any]:
                     text=True,
                     timeout=4,
                     check=False,
+                    creationflags=SUBPROCESS_NO_WINDOW,
                 ).stdout.strip()
                 for line in out.splitlines():
                     name = line.strip()
@@ -292,6 +295,7 @@ def detect_hardware_capabilities(ffmpeg_path: Optional[str] = None) -> Dict[str,
                 text=True,
                 timeout=5,
                 check=False,
+                creationflags=SUBPROCESS_NO_WINDOW,
             ).stdout
             for token in (
                 "h264_cuvid",
@@ -313,6 +317,7 @@ def detect_hardware_capabilities(ffmpeg_path: Optional[str] = None) -> Dict[str,
                 text=True,
                 timeout=5,
                 check=False,
+                creationflags=SUBPROCESS_NO_WINDOW,
             ).stdout
             for line in hw_out.splitlines():
                 name = line.strip().lower()
@@ -328,6 +333,7 @@ def detect_hardware_capabilities(ffmpeg_path: Optional[str] = None) -> Dict[str,
                 text=True,
                 timeout=5,
                 check=False,
+                creationflags=SUBPROCESS_NO_WINDOW,
             ).stdout
             srt_supported = "srt" in protocols.split()
         except Exception:

@@ -61,6 +61,7 @@ from .config import (
     SPOUT_DECODE_HEIGHT,
     SPOUT_DECODE_WIDTH,
     SRT_BASE_PORT,
+    SUBPROCESS_NO_WINDOW,
     TCP_BASE_PORT,
     detect_hardware_capabilities,
     find_ffmpeg,
@@ -944,6 +945,7 @@ class CameraStreamWorker:
                         cmd,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.PIPE,
+                        creationflags=SUBPROCESS_NO_WINDOW,
                     )
                     self._srt_proc = proc
                     assert proc.stderr is not None
@@ -1220,6 +1222,7 @@ class CameraStreamWorker:
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     bufsize=frame_bytes,
+                    creationflags=SUBPROCESS_NO_WINDOW,
                 )
                 self._preview_proc = proc
                 assert proc.stdout is not None

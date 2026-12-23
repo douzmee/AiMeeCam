@@ -8,7 +8,7 @@ import socket
 import subprocess
 from typing import Any, Dict, List, Optional, Set
 
-from .config import HTTP_PORT, HUB_ID, MAX_SLOTS, TCP_BASE_PORT, find_adb, get_lan_ips
+from .config import HTTP_PORT, HUB_ID, MAX_SLOTS, SUBPROCESS_NO_WINDOW, TCP_BASE_PORT, find_adb, get_lan_ips
 
 logger = logging.getLogger("omnicam.transport")
 
@@ -102,6 +102,7 @@ class TransportManager:
                     text=True,
                     timeout=3,
                     check=False,
+                    creationflags=SUBPROCESS_NO_WINDOW,
                 ).stdout
                 serials = []
                 for line in out.splitlines()[1:]:
@@ -132,6 +133,7 @@ class TransportManager:
                 text=True,
                 timeout=2,
                 check=False,
+                creationflags=SUBPROCESS_NO_WINDOW,
             ).stdout
             required = [f"tcp:{HTTP_PORT}"] + [f"tcp:{TCP_BASE_PORT + s}" for s in range(1, MAX_SLOTS + 1)]
             return all(tok in out for tok in required)
@@ -151,6 +153,7 @@ class TransportManager:
                     text=True,
                     timeout=3,
                     check=False,
+                    creationflags=SUBPROCESS_NO_WINDOW,
                 )
                 if res.returncode != 0:
                     ok = False
